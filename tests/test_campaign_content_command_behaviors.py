@@ -13,10 +13,8 @@ import pytest
 
 @pytest.fixture
 def messaggi_module(monkeypatch):
-    commands_modular_pkg = types.ModuleType("app.plugins.commands_modular")
-    commands_modular_pkg.__path__ = [str(Path(__file__).resolve().parents[1] / "app" / "plugins" / "commands_modular")]
-    monkeypatch.setitem(sys.modules, "app.plugins.commands_modular", commands_modular_pkg)
-
+    # Keep real package initializers and Discord shared helpers intact. A partial
+    # sys.modules replacement makes cold imports fail in an isolated interpreter.
     ctx_stub = types.ModuleType("app.plugins.commands_modular.ctx")
     ctx_stub.CommandContext = object
     monkeypatch.setitem(sys.modules, "app.plugins.commands_modular.ctx", ctx_stub)
@@ -25,29 +23,15 @@ def messaggi_module(monkeypatch):
     permissions_stub.check_permission = AsyncMock(return_value=True)
     monkeypatch.setitem(sys.modules, "app.plugins.commands_modular.permissions", permissions_stub)
 
-    helpers_stub = types.ModuleType("app.plugins.commands_modular.command_helpers")
-    helpers_stub.add_group_once = lambda parent, subgroup, logger: parent.add_command(subgroup)
-    helpers_stub.count_child_commands = lambda parent: len(getattr(parent, "commands", []))
-    monkeypatch.setitem(sys.modules, "app.plugins.commands_modular.command_helpers", helpers_stub)
-
-    scheduler_stub = types.ModuleType("app.services.scheduler_utils")
-    scheduler_stub.calculate_initial_next_run = lambda now, ora_inizio, every, timezone: now
-    scheduler_stub.calculate_next_run_after_send = lambda now, every, timezone: now
-    scheduler_stub.calculate_next_summary_schedule_run_utc = lambda *args, **kwargs: None
-    scheduler_stub.ROME_TZ = object()
-    monkeypatch.setitem(sys.modules, "app.services.scheduler_utils", scheduler_stub)
-
-    command_embeds_stub = types.ModuleType("app.shared.discord.command_embeds")
-    command_embeds_stub.CommandEmbedSection = lambda *args, **kwargs: {"args": args, "kwargs": kwargs}
-    command_embeds_stub.CommandKind = str
-    command_embeds_stub.send_standard_response = AsyncMock()
-    monkeypatch.setitem(sys.modules, "app.shared.discord.command_embeds", command_embeds_stub)
-
     module_path = Path(__file__).resolve().parents[1] / "app" / "plugins" / "commands_modular" / "messaggi.py"
     spec = importlib.util.spec_from_file_location("messaggi_module_for_tests", module_path)
     mod = importlib.util.module_from_spec(spec)
     assert spec and spec.loader
     spec.loader.exec_module(mod)
+    # Mock only the dependencies used by the command under test, not the entire
+    # shared module imported by the real campaign formatter.
+    monkeypatch.setattr(mod, "send_standard_response", AsyncMock())
+    monkeypatch.setattr(mod, "calculate_initial_next_run", lambda now, ora_inizio, every, timezone: now)
     return mod
 
 

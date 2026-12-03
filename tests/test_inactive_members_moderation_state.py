@@ -28,10 +28,10 @@ if "discord" not in sys.modules:
             return 0xFAA61A
 
     class _FakeEmbed:
-        def __init__(self, *, title=None, color=None, colour=None):
+        def __init__(self, *, title=None, color=None, colour=None, description=None):
             self.title = title
             self.color = color if color is not None else colour
-            self.description = None
+            self.description = description
             self.author = SimpleNamespace(name=None)
             self.footer = SimpleNamespace(text=None)
             self.image = SimpleNamespace(url=None)
@@ -55,6 +55,7 @@ if "discord" not in sys.modules:
         def set_thumbnail(self, *, url=None):
             self.thumbnail = SimpleNamespace(url=url)
 
+    discord_stub.File = lambda fp, *, filename: SimpleNamespace(fp=fp, filename=filename)
     discord_stub.Colour = _FakeColour
     discord_stub.Embed = _FakeEmbed
     discord_stub.Member = object
@@ -705,6 +706,8 @@ def test_build_serverwide_inactive_embeds_uses_intro_description_and_chunked_fie
 
         assert embeds
         assert txt_file is not None
+        assert txt_file.filename.startswith("inattivi_serverwide_")
+        assert b"POLICY E IMPOSTAZIONI" in txt_file.fp.getvalue()
         first = embeds[0]
         assert first.title == "🗣️ __**RESOCONTO SERVER · INATTIVI**__"
         assert "#" not in first.title

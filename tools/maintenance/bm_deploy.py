@@ -1,0 +1,650 @@
+#!/usr/bin/env python3
+"""Barcellometro deployment and snapshots. No third-party runtime dependencies."""
+from __future__ import annotations
+
+import argparse
+import contextlib
+import datetime as dt
+import fcntl
+import json
+import os
+from pathlib import Path, PurePosixPath
+import re
+import shlex
+import shutil
+import signal
+import sqlite3
+import stat
+import subprocess
+import sys
+import tempfile
+import time
+import zipfile
+
+PREFIX = "Barcellometro-2.0"
+UNITS = tuple(f"barcellometro@{x}.service" for x in ("main", "worker1", "worker2"))
+LEGACY_UNIT = "barcellometro.service"
+EXCLUDED = {".git", ".venv", "venv", "ENV", "env", "BM_patches", "BM_snapshots",
+            "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", "node_modules"}
+PATCH_ROOTS = {"app", "tests", "scripts", "docs", "settings", "tools", "PATCH_NOTES"}
+PATCH_FILES = {".gitignore", ".env.example", "README.md", "requirements.txt", "pytest.ini",
+               "deploy.sh", "deploy_patch.sh", "deploy_update.sh", "deploy_update.sh.save",
+               "prompt.txt", "validate_embed_standards.py", "pyproject.toml"}
+SIDECARS = ("-wal", "-shm", "-journal")
+MAX_PATCH = 128 * 1024**2
+
+
+def run(args, cwd=None, capture=False, **kwargs):
+    return subprocess.run([str(x) for x in args], cwd=cwd, check=True, text=True,
+                          stdout=subprocess.PIPE if capture else None, **kwargs).stdout
+
+
+def git(root, *args, capture=True):
+    return run(["git", *args], root, capture=capture)
+
+
+def say(message):
+    print(message, flush=True)
+
+
+def code_allowed(name):
+    p = PurePosixPath(name)
+    if any(part in EXCLUDED for part in p.parts):
+        return False
+    n = p.name.lower()
+    if n == ".env.example" or (n.startswith("example.") and n.endswith(".env")):
+        return True
+    if n == ".env" or n.startswith(".env.") or n.endswith((".env", ".pem", ".key", ".crt", ".p12", ".pfx", ".sqlite", ".sqlite3", ".db", ".wal", ".shm", *SIDECARS)):
+        return False
+    if p.parts[0] == "settings" and n.endswith(".json") and not n.endswith(".example.json"):
+        return False
+    return True
+
+
+def patch_path(name):
+    p = PurePosixPath(name)
+    if (not name or name.startswith("/") or "\\" in name or ":" in name or
+            any(x in ("", ".", "..") for x in name.split("/")) or
+            not code_allowed(name) or not (p.parts[0] in PATCH_ROOTS or
+                 (len(p.parts) == 1 and (name in PATCH_FILES or name.startswith("example.") and name.endswith(".env"))))):
+        raise ValueError(f"Percorso patch vietato: {name!r}")
+    return p
+
+
+def load_patch(path, candidate, base):
+    """Flat ZIP overlay; optional manifest pins base and declares tracked deletions."""
+    with zipfile.ZipFile(path) as z:
+        members = z.infolist()
+        if len(members) > 5000 or sum(x.file_size for x in members) > MAX_PATCH:
+            raise ValueError("Patch troppo grande")
+        seen = set()
+        files = []
+        manifest = {}
+        for item in members:
+            name = item.filename.rstrip("/")
+            mode = item.external_attr >> 16
+            if name in seen or stat.S_IFMT(mode) not in (0, stat.S_IFREG, stat.S_IFDIR):
+                raise ValueError(f"Elemento ZIP duplicato o speciale: {name}")
+            seen.add(name)
+            if item.is_dir():
+                patch_path(name)
+                continue
+            if name == "BM_PATCH.json":
+                manifest = json.loads(z.read(item))
+                if not isinstance(manifest, dict):
+                    raise ValueError("Manifest non valido")
+                continue
+            p = patch_path(name)
+            files.append((item, p, mode))
+        if manifest.get("base_commit") not in (None, base):
+            raise ValueError("Base patch diversa da HEAD remoto: rigenerare la patch")
+        deletes = manifest.get("delete", [])
+        if not isinstance(deletes, list) or not all(isinstance(x, str) for x in deletes):
+            raise ValueError("delete deve essere una lista di percorsi")
+        for name in deletes:
+            p = patch_path(name)
+            if name in seen or not (candidate / p).is_file() or (candidate / p).is_symlink():
+                raise ValueError(f"Cancellazione patch non valida: {name}")
+            git(candidate, "ls-files", "--error-unmatch", "--", name)
+            (candidate / p).unlink()
+        for item, p, mode in files:
+            target = candidate / p
+            if any(x.is_symlink() for x in (target, *target.parents) if x != candidate.parent):
+                raise ValueError(f"Symlink nel percorso patch: {p}")
+            target.parent.mkdir(parents=True, exist_ok=True)
+            old_exec = target.exists() and bool(target.stat().st_mode & 0o111)
+            with z.open(item) as src, target.open("wb") as dst:
+                shutil.copyfileobj(src, dst)
+            target.chmod(0o755 if old_exec or mode & 0o111 or p.name in {"deploy.sh", "deploy_patch.sh"} else 0o644)
+            git(candidate, "add", "--", p.as_posix())
+        if not files and not deletes:
+            raise ValueError("Patch vuota")
+
+
+def setup(root):
+    for name in ("BM_patches", "BM_patches/applied", "BM_patches/failed", "BM_snapshots", "BM_snapshots/old_snapshots"):
+        p = root / name
+        if p.is_symlink():
+            raise ValueError(f"Directory non sicura: {p}")
+        p.mkdir(mode=0o700, exist_ok=True)
+        p.chmod(0o700)
+    exclude = Path(git(root, "rev-parse", "--git-path", "info/exclude").strip())
+    if not exclude.is_absolute():
+        exclude = root / exclude
+    old = exclude.read_text() if exclude.exists() else ""
+    missing = [x for x in ("/BM_patches/", "/BM_snapshots/") if x not in old.splitlines()]
+    if missing:
+        with exclude.open("a") as f:
+            f.write("\n" + "\n".join(missing) + "\n")
+
+
+def check_tree(root, ref="HEAD"):
+    entries = git(root, "ls-tree", "-rz", ref).split("\0")
+    for entry in filter(None, entries):
+        meta, name = entry.split("\t", 1)
+        if not code_allowed(name) or not meta.startswith(("100644 ", "100755 ")):
+            raise ValueError(f"File Git non ammesso nello snapshot CODE: {name}")
+
+
+def disk_guard(path, required=0):
+    reserve = int(os.environ.get("BM_DISK_RESERVE_MB", "4096")) * 1024**2
+    if shutil.disk_usage(path).free < required + reserve:
+        raise RuntimeError("Spazio disco insufficiente (inclusa riserva)")
+
+
+def memory_guard():
+    available = int(re.search(r"^MemAvailable:\s+(\d+)", Path("/proc/meminfo").read_text(), re.M)[1])
+    if available < int(os.environ.get("BM_MIN_RAM_MB", "1024")) * 1024:
+        raise RuntimeError("RAM disponibile insufficiente per i test")
+
+
+def stamp():
+    return dt.datetime.now().strftime("%Y%m%d-%H%M%S-%f")
+
+
+def branch_name(branch):
+    return re.sub(r"[^A-Za-z0-9._-]", "-", branch)
+
+
+def verify_zip(path):
+    with zipfile.ZipFile(path) as z:
+        bad = z.testzip()
+        if bad:
+            raise RuntimeError(f"CRC ZIP fallito: {bad}")
+
+
+def code_snapshot(root, branch, label="code", ref="HEAD"):
+    check_tree(root, ref)
+    disk_guard(root)
+    folder = root / "BM_snapshots"
+    name = f"{PREFIX}-{branch_name(branch)}-{label}-{stamp()}.zip"
+    tmp = folder / ("." + name + ".tmp")
+    final = folder / name
+    try:
+        git(root, "archive", "--format=zip", f"--output={tmp}", ref)
+        tmp.chmod(0o600)
+        verify_zip(tmp)
+        tmp.replace(final)
+    finally:
+        tmp.unlink(missing_ok=True)
+    if label == "code":
+        archive = folder / "old_snapshots"
+        for p in [*folder.glob(f"{PREFIX}-*-code-*.zip"), *folder.glob(f"{PREFIX}-code-*.zip")]:
+            if p != final and p.is_file():
+                p.rename(archive / p.name)
+        prune_code(folder)
+    say(f"Snapshot {label.upper()}: {final}")
+    return final
+
+
+def prune_code(folder):
+    # Keep 30 historical CODE/pre-deploy snapshots across branches; no FULL deletion.
+    old = folder / "old_snapshots"
+    paths = sorted([*old.glob(f"{PREFIX}-*-code-*.zip"), *old.glob(f"{PREFIX}-code-*.zip"), *old.glob(f"{PREFIX}-*-before-*.zip")],
+                   key=lambda p: p.stat().st_mtime, reverse=True)
+    for p in paths[30:]:
+        p.unlink()
+
+
+def env_db(path):
+    if not path.exists():
+        return None
+    if path.is_symlink():
+        raise ValueError(f"Configurazione symlink non supportata: {path.name}")
+    result = None
+    for line in path.read_text().splitlines():
+        if re.match(r"^\s*(?:export\s+)?DB_PATH\s*=", line):
+            value = line.split("=", 1)[1].strip()
+            tokens = shlex.split(value, comments=False)
+            if len(tokens) != 1 or any(x in tokens[0] for x in ("$", "~", "\n", "\\")):
+                raise ValueError(f"DB_PATH non interpretabile in {path.name}")
+            result = tokens[0]
+    return result
+
+
+def db_paths(root):
+    default = env_db(root / ".env") or "bot.sqlite"
+    paths = set()
+    for instance in ("main", "worker1", "worker2"):
+        raw = env_db(root / f"{instance}.env") or default
+        p = root / raw
+        if p.is_symlink() or not p.resolve().is_relative_to(root):
+            raise ValueError(f"DB_PATH esterno o symlink per {instance}; backup non automatico")
+        p = p.resolve()
+        if not p.is_file() or not p.stat().st_size:
+            raise ValueError(f"Database configurato mancante o vuoto per {instance}: {p.name}")
+        paths.add(p)
+    return paths
+
+
+def sqlite_backup(src, dst):
+    deadline = time.monotonic() + 600
+    def progress(status, remaining, total):
+        if time.monotonic() > deadline:
+            raise TimeoutError("Backup SQLite oltre 600 secondi")
+    with contextlib.closing(sqlite3.connect(src.as_uri() + "?mode=ro", uri=True, timeout=10)) as source:
+        with contextlib.closing(sqlite3.connect(dst)) as target:
+            source.backup(target, pages=4096, progress=progress, sleep=0.1)
+            target.execute("PRAGMA journal_mode=DELETE")
+            if target.execute("PRAGMA quick_check").fetchall() != [("ok",)]:
+                raise RuntimeError("Controllo SQLite fallito")
+
+
+def full_snapshot(root, branch, force=False):
+    folder = root / "BM_snapshots"
+    final = folder / f"{PREFIX}-{branch_name(branch)}-full.zip"
+    if not force and final.exists() and time.time() - final.stat().st_mtime < 7 * 86400:
+        say(f"Snapshot FULL già recente: {final}")
+        return final
+    dbs = db_paths(root)
+    files = []
+    for dirpath, dirs, names in os.walk(root):
+        here = Path(dirpath)
+        dirs[:] = [d for d in dirs if d not in EXCLUDED]
+        if any((here / d).is_symlink() for d in dirs):
+            raise ValueError("Symlink directory nel backup FULL: verifica manuale richiesta")
+        for name in names:
+            p = here / name
+            if name.endswith((".pyc", ".pyo")):
+                continue
+            if p.is_symlink() or not p.is_file():
+                raise ValueError(f"File speciale nel backup FULL: {p.relative_to(root)}")
+            if any(p == Path(str(db) + ext) for db in dbs for ext in SIDECARS):
+                continue
+            if name.endswith(SIDECARS):
+                files.append(p)
+                continue
+            # Include additional nonempty SQLite databases with native backup too.
+            with p.open("rb") as f:
+                is_db = f.read(16) == b"SQLite format 3\x00"
+            if is_db:
+                dbs.add(p)
+            files.append(p)
+    # Remove sidecars discovered after their database; unknown sidecars fail safely.
+    files = [p for p in files if not any(p == Path(str(db) + ext) for db in dbs for ext in SIDECARS)]
+    if any(p.name.endswith(SIDECARS) for p in files):
+        raise ValueError("Sidecar database non riconosciuto: verifica manuale richiesta")
+    disk_guard(folder, sum(p.stat().st_size for p in files) + sum(p.stat().st_size for p in dbs) + 128*1024**2)
+    tmp = folder / ("." + final.name + ".tmp")
+    try:
+        with tempfile.TemporaryDirectory(prefix=".sqlite-", dir=folder) as temp:
+            with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED, compresslevel=3, allowZip64=True) as z:
+                tmp.chmod(0o600)
+                for i, p in enumerate(sorted(set(files) | dbs)):
+                    rel = p.relative_to(root).as_posix()
+                    if p in dbs:
+                        copy = Path(temp) / f"{i}.sqlite"
+                        sqlite_backup(p, copy)
+                        z.write(copy, rel)
+                        copy.unlink()
+                    else:
+                        z.write(p, rel)
+                for unit in ("barcellometro@.service", LEGACY_UNIT):
+                    unit_path = Path("/etc/systemd/system") / unit
+                    if unit_path.is_file():
+                        z.write(unit_path, f"_restore/systemd/{unit}")
+                if (root / ".venv/bin/python").is_file():
+                    freeze = run([root / ".venv/bin/python", "-m", "pip", "freeze", "--local"], root, capture=True, timeout=60)
+                    z.writestr("_restore/pip-freeze.txt", freeze)
+                z.writestr("_restore/manifest.json", json.dumps({"commit": git(root, "rev-parse", "HEAD").strip(),
+                    "branch": branch, "created": dt.datetime.now(dt.timezone.utc).isoformat(),
+                    "databases": sorted(str(p.relative_to(root)) for p in dbs), "excluded_dirs": sorted(EXCLUDED)}, indent=2))
+        verify_zip(tmp)
+        tmp.replace(final)
+    finally:
+        tmp.unlink(missing_ok=True)
+    say(f"Snapshot FULL privata: {final}")
+    return final
+
+
+def active(unit):
+    state = run(["systemctl", "show", "--property=ActiveState", "--value", unit], capture=True).strip()
+    if state not in {"active", "reloading", "activating", "deactivating", "refreshing", "inactive", "failed", "maintenance"}:
+        raise RuntimeError(f"Stato systemd non riconosciuto per {unit}")
+    return state not in {"inactive", "failed"}
+
+
+def healthy(unit):
+    return run(["systemctl", "show", "--property=ActiveState", "--value", unit], capture=True).strip() == "active"
+
+
+def service(action, units):
+    if units:
+        run(["sudo", "systemctl", action, *units])
+
+
+def test_memory():
+    info = {}
+    for line in Path('/proc/meminfo').read_text().splitlines():
+        key, _, value = line.partition(':')
+        if key in {'MemAvailable', 'SwapTotal', 'SwapFree'}:
+            info[key] = int(value.split()[0]) // 1024
+    return info
+
+
+def worker_rss(pids):
+    """Sum RSS of process groups, including child processes (Linux)."""
+    totals = dict.fromkeys(pids, 0)
+    for entry in Path('/proc').iterdir():
+        if not entry.name.isdigit():
+            continue
+        try:
+            fields = (entry / 'stat').read_text().rsplit(')', 1)[1].split()
+            group = int(fields[2])
+            if group in totals:
+                totals[group] += max(0, int(fields[21])) * os.sysconf('SC_PAGE_SIZE')
+        except (OSError, ValueError, IndexError):
+            continue
+    return {pid: (size + 1024**2 - 1) // 1024**2 for pid, size in totals.items()}
+
+
+def test_options():
+    def number(name, default, minimum=1):
+        value = int(os.environ.get(name, default))
+        if value < minimum:
+            raise ValueError(f'{name} deve essere >= {minimum}')
+        return value
+    return {
+        'workers': min(4, number('TEST_BATCH_MAX_WORKERS', 4)),
+        'start': number('TEST_MIN_AVAILABLE_MEMORY_MB', 3072),
+        'floor': number('TEST_BATCH_MIN_AVAILABLE_MEMORY_MB', 1536),
+        'reserve': number('TEST_BATCH_PARALLEL_RESERVE_MB', 1000, 0),
+        'rss': number('TEST_BATCH_MAX_RSS_MB', 4096),
+        'swap': min(100, number('TEST_BATCH_MAX_SWAP_PERCENT', 90)),
+        'timeout': number('BM_TEST_TIMEOUT_SEC', os.environ.get('TEST_BATCH_TIMEOUT_SECONDS', 180)),
+    }
+
+
+def stop_worker(process):
+    with contextlib.suppress(ProcessLookupError):
+        os.killpg(process.pid, signal.SIGKILL)
+    process.wait()
+
+
+def test_candidate(root, candidate, temporary):
+    memory_guard()
+    opts = test_options()
+    if test_memory()['MemAvailable'] < max(opts['start'], opts['floor']):
+        raise RuntimeError('RAM disponibile insufficiente prima della suite')
+    python = root / '.venv/bin/python'
+    if not python.is_file():
+        raise RuntimeError('Ambiente virtuale Python mancante')
+    tests = sorted(p.relative_to(candidate).as_posix() for p in (candidate / 'tests').rglob('test_*.py'))
+    if not tests:
+        raise RuntimeError('Suite test assente')
+    report = root / 'BM_snapshots/pytest-batches-last-success.json'
+    history = {}
+    try:
+        data = json.loads(report.read_text())
+        history = {r['file']: float(r['seconds']) for r in data['results'] if r['status'] == 'OK'}
+    except (OSError, ValueError, TypeError, KeyError):
+        pass
+    # Longest known files first; unknown files still run exactly once.
+    pending = list(enumerate(sorted(tests, key=lambda x: -history.get(x, 0)), 1))
+    runner = """import runpy, sys
+def guard(event, args):
+    if event in ('socket.connect', 'socket.getaddrinfo', 'socket.gethostbyname', 'socket.gethostbyaddr', 'socket.sendto'):
+        raise PermissionError('Rete non consentita nei test deploy')
+sys.addaudithook(guard)
+runpy.run_module('pytest', run_name='__main__')
+"""
+    active_jobs = {}
+    results = []
+    peak = 0
+    suite_start = time.monotonic()
+    say(f"== PYTEST PARALLELO | {len(tests)} file | max {opts['workers']} worker | RAM minima {opts['floor']} MiB ==")
+    try:
+        while pending or active_jobs:
+            info = test_memory()
+            available = info['MemAvailable']
+            if available < opts['floor'] or (info.get('SwapTotal', 0) >= 256 and
+                    (info['SwapTotal'] - info.get('SwapFree', 0)) * 100 >= info['SwapTotal'] * opts['swap']):
+                raise RuntimeError('Guardia RAM/swap: suite interrotta prima del deploy')
+            rss = worker_rss([j['process'].pid for j in active_jobs.values()]) if active_jobs else {}
+            for slot, job in list(active_jobs.items()):
+                p = job['process']
+                elapsed = time.monotonic() - job['started']
+                job['peak_rss'] = max(job['peak_rss'], rss.get(p.pid, 0))
+                code = p.poll()
+                if job['peak_rss'] > opts['rss']:
+                    status = f"RSS oltre {opts['rss']} MiB"
+                elif code is not None:
+                    status = 'OK' if code == 0 else f'exit {code}'
+                elif elapsed >= opts['timeout']:
+                    status = 'timeout'
+                else:
+                    continue
+                stop_worker(p)
+                job['log'].close()
+                say(f"== WORKER {slot} | TEST {job['index']}/{len(tests)}: {Path(job['file']).name} | {status} | {elapsed:.2f}s ==")
+                say(job['log_path'].read_text(errors='replace').rstrip())
+                results.append({'file': job['file'], 'status': status, 'seconds': round(elapsed, 3), 'peak_rss_mb': job['peak_rss']})
+                shutil.rmtree(job['directory'])
+                del active_jobs[slot]
+                if status.startswith('RSS oltre'):
+                    raise RuntimeError('Guardia RSS worker: deploy bloccato')
+            # Admission is deliberately conservative; never start a fifth worker.
+            while pending and len(active_jobs) < opts['workers']:
+                # Infrastructure tests launch their own subprocesses; do not overlap
+                # them with the rest of the suite.
+                exclusive = pending[0][1] == 'tests/test_bm_deploy.py'
+                if active_jobs and (exclusive or any(j['file'] == 'tests/test_bm_deploy.py' for j in active_jobs.values())):
+                    break
+                available = test_memory()['MemAvailable']
+                required = max(opts['start'], opts['floor']) if not active_jobs else max(opts['start'], opts['floor'] + opts['reserve'] * len(active_jobs))
+                if available < required:
+                    if not active_jobs:
+                        raise RuntimeError('RAM insufficiente per avviare il prossimo worker')
+                    break
+                slot = next(i for i in range(1, opts['workers'] + 1) if i not in active_jobs)
+                index, test = pending.pop(0)
+                directory = temporary / f'worker-{slot}-file-{index}'
+                directory.mkdir()
+                test_root = directory / 'project'
+                shutil.copytree(candidate, test_root, ignore=shutil.ignore_patterns('.git'))
+                home = directory / 'home'
+                home.mkdir()
+                tmp = home / 'tmp'
+                tmp.mkdir()
+                env = {'PATH': f'{python.parent}:/usr/bin:/bin', 'HOME': str(home), 'TMPDIR': str(tmp),
+                       'LANG': 'C.UTF-8', 'TERM': 'xterm-256color', 'PYTHONPATH': str(test_root),
+                       'PYTHONNOUSERSITE': '1', 'PYTHONDONTWRITEBYTECODE': '1', 'DB_PATH': str(home / 'test.sqlite'),
+                       'HF_HUB_OFFLINE': '1', 'TRANSFORMERS_OFFLINE': '1', 'OMP_NUM_THREADS': '1', 'MKL_NUM_THREADS': '1',
+                       'OPENBLAS_NUM_THREADS': '1'}
+                log_path = directory / 'pytest.log'
+                log = log_path.open('wb')
+                try:
+                    p = subprocess.Popen([str(python), '-c', runner, '--color=yes', '-q', test],
+                                         cwd=test_root, env=env, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+                except BaseException:
+                    log.close()
+                    raise
+                active_jobs[slot] = {'process': p, 'file': test, 'index': index, 'started': time.monotonic(),
+                                     'peak_rss': 0, 'directory': directory, 'log': log, 'log_path': log_path}
+                peak = max(peak, len(active_jobs))
+                say(f"[worker {slot}] START {index}/{len(tests)}: {test} | RAM disponibile {available} MiB")
+                if exclusive:
+                    break
+            if active_jobs:
+                time.sleep(0.15)
+    finally:
+        for job in active_jobs.values():
+            stop_worker(job['process'])
+            job['log'].close()
+    failures = [r for r in results if r['status'] != 'OK']
+    say(f'== RIEPILOGO TEST: {len(results) - len(failures)}/{len(tests)} file OK, {len(failures)} file falliti ==')
+    say(f'Worker simultanei: {peak}/{opts["workers"]} | durata suite: {time.monotonic()-suite_start:.2f}s')
+    for result in failures:
+        say(f'FAIL: {result["file"]} ({result["status"]})')
+    if failures or len(results) != len(tests):
+        raise RuntimeError(f'Suite fallita: {len(failures)} file su {len(tests)}; deploy bloccato')
+    report.parent.mkdir(exist_ok=True)
+    with tempfile.NamedTemporaryFile(mode='w', dir=report.parent, delete=False) as stream:
+        tmp_report = Path(stream.name)
+        json.dump({'workers': opts['workers'], 'peak_workers': peak, 'results': results}, stream, indent=2)
+    tmp_report.replace(report)
+
+
+def pick_patch(root, explicit):
+    directory = root / "BM_patches"
+    if explicit:
+        if Path(explicit).name != explicit or not explicit.endswith(".zip"):
+            raise ValueError("Specificare solo il nome ZIP in BM_patches")
+        p = directory / explicit
+        if not p.is_file() or p.is_symlink():
+            raise ValueError("Patch non trovata o symlink")
+        return p
+    paths = sorted(directory.glob("*.zip"))
+    if len(paths) > 1:
+        raise ValueError("Più patch presenti: specificarne una con --patch NOME.zip")
+    if paths and (paths[0].is_symlink() or not paths[0].is_file()):
+        raise ValueError("Patch non regolare")
+    return paths[0] if paths else None
+
+
+def deploy(root, branch, args):
+    if git(root, "status", "--porcelain").strip():
+        raise RuntimeError("Working tree non pulita; nessuna modifica automatica")
+    if git(root, "rev-parse", "--abbrev-ref", "@{upstream}").strip() != f"origin/{branch}":
+        raise RuntimeError("Upstream non corrispondente a origin/branch")
+    if active(LEGACY_UNIT):
+        raise RuntimeError("Servizio legacy attivo: verificare prima del deploy")
+    old = git(root, "rev-parse", "HEAD").strip()
+    patch = pick_patch(root, args.patch)
+    git(root, "fetch", "origin", capture=False)
+    remote = git(root, "rev-parse", f"origin/{branch}").strip()
+    git(root, "merge-base", "--is-ancestor", old, remote)
+    check_tree(root, remote)
+    disk_guard(root, 128*1024**2)
+    disk_guard(Path(tempfile.gettempdir()), 256*1024**2)
+    memory_guard()
+    with tempfile.TemporaryDirectory(prefix="bm-deploy-") as temp:
+        temporary = Path(temp)
+        candidate = temporary / "candidate"
+        git(root, "worktree", "add", "--detach", str(candidate), remote, capture=False)
+        try:
+            if patch:
+                load_patch(patch, candidate, remote)
+            git(candidate, "add", "-A", capture=False)
+            tree = git(candidate, "write-tree").strip()
+            check_tree(candidate, tree)
+            test_candidate(root, candidate, temporary)
+            if git(candidate, "status", "--porcelain").strip():
+                git(candidate, "commit", "-m", f"BM deploy: {patch.name if patch else 'update'}", capture=False)
+            new = git(candidate, "rev-parse", "HEAD").strip()
+            if git(root, "status", "--porcelain").strip() or git(root, "rev-parse", "HEAD").strip() != old:
+                raise RuntimeError("Repository operativo cambiato durante i test")
+            initial = tuple(u for u in UNITS if active(u))
+            desired = UNITS if args.start else initial
+            published = False
+            try:
+                if initial or desired:
+                    run(["sudo", "-v"])
+                service("stop", initial)
+                if any(active(u) for u in UNITS) or active(LEGACY_UNIT):
+                    raise RuntimeError("Servizi Barcellometro non tutti arrestati")
+                before = code_snapshot(root, branch, "before")
+                before.rename(root / "BM_snapshots/old_snapshots" / before.name)
+                full_snapshot(root, branch)
+                git(root, "merge", "--ff-only", "--no-overwrite-ignore", new, capture=False)
+                # Verify candidate code snapshot before publishing; do not rotate current CODE until success.
+                code_snapshot(root, branch)
+                if new != remote:
+                    git(root, "push", "origin", f"{new}:refs/heads/{branch}", capture=False)
+                published = True
+            except BaseException:
+                if not published:
+                    try:
+                        if git(root, "rev-parse", "HEAD").strip() == new and new != old:
+                            git(root, "reset", "--keep", old, capture=False)
+                        if git(root, "rev-parse", "HEAD").strip() != old:
+                            raise RuntimeError("Rollback non verificato: servizi lasciati fermi")
+                        service("start", initial)
+                    finally:
+                        if git(root, "rev-parse", "HEAD").strip() == old:
+                            with contextlib.suppress(Exception):
+                                code_snapshot(root, branch)
+                raise
+            # A published candidate may have migrations: never auto-revert after starting it.
+            try:
+                if patch:
+                    destination = root / "BM_patches/applied" / patch.name
+                    if destination.exists():
+                        destination = destination.with_name(f"{stamp()}-{patch.name}")
+                    patch.rename(destination)
+            finally:
+                service("start", desired)
+            if desired:
+                time.sleep(8)
+                if not all(healthy(u) for u in desired):
+                    raise RuntimeError("Versione pubblicata, avvio non riuscito: controllare journalctl; nessun rollback DB automatico")
+            say(f"DEPLOY OK: {old[:12]} -> {new[:12]} | servizi: {', '.join(desired) or 'lasciati spenti'}")
+            return desired
+        finally:
+            git(root, "worktree", "remove", "--force", str(candidate), capture=False)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--root", type=Path, required=True)
+    parser.add_argument("--patch")
+    parser.add_argument("--snapshot", choices=("code", "full", "both"))
+    parser.add_argument("--start", action="store_true", help="avvia tutte e tre le istanze dopo il deploy")
+    args = parser.parse_args()
+    root = args.root.resolve()
+    os.umask(0o077)
+    if Path(git(root, "rev-parse", "--show-toplevel").strip()) != root:
+        raise ValueError("Directory progetto errata")
+    branch = git(root, "symbolic-ref", "--short", "HEAD").strip()
+    setup(root)
+    started = time.monotonic()
+    desired = ()
+    with (root / "BM_snapshots/.deploy.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if args.snapshot:
+            if git(root, "status", "--porcelain").strip():
+                raise RuntimeError("Working tree non pulita: snapshot bloccato")
+            if args.patch or args.start:
+                parser.error("--snapshot non combinabile con --patch o --start")
+            if args.snapshot in ("code", "both"):
+                code_snapshot(root, branch)
+            if args.snapshot in ("full", "both"):
+                full_snapshot(root, branch, force=True)
+        else:
+            desired = deploy(root, branch, args)
+    say(f"[deploy-timing] TOTAL: {time.monotonic() - started:.2f}s")
+    # Journal following is outside the lock and not part of the deployment gate.
+    if desired and os.environ.get("FOLLOW_LOGS", "1") == "1":
+        say("== LOG LIVE BARCELLOMETRO == (Ctrl+C per uscire)")
+        try:
+            subprocess.run(["sudo", "journalctl", *[x for u in desired for x in ("-u", u)], "--lines=20", "--follow"], check=False)
+        except KeyboardInterrupt:
+            pass
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (Exception, KeyboardInterrupt) as exc:
+        say(f"DEPLOY/SNAPSHOT INTERROTTO: {exc}")
+        sys.exit(1)

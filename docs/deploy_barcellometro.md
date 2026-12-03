@@ -1,0 +1,47 @@
+# Deploy Barcellometro 2.0
+
+Il progetto operativo rimane `~/Barcellometro2`. Tutti i comandi operano sul branch corrente con upstream `origin/<branch>`. Nessun servizio di altri progetti viene arrestato.
+
+## Comandi
+
+- `./deploy.sh` — verifica il remoto, applica una eventuale ZIP in `BM_patches/`, esegue i test, pubblica il commit e ripristina le istanze precedentemente attive.
+- `./deploy.sh --patch nome.zip` — seleziona esplicitamente una patch quando ce ne sono più di una. `./deploy_patch.sh` è un alias.
+- `./deploy.sh --start` — stesso deploy, ma al termine avvia main, worker1 e worker2 anche se erano spenti.
+- `./deploy.sh --snapshot code` — ZIP dei file versionati in HEAD.
+- `./deploy.sh --snapshot full` — rigenera la FULL anche se recente.
+- `./deploy.sh --snapshot both` — genera entrambe senza deploy o stop dei bot.
+- `bash deploy_update.sh` — alias compatibile con il vecchio script.
+
+Le ZIP patch hanno i file relativi alla root del repository, senza cartella wrapper. Il manifest facoltativo `BM_PATCH.json` può contenere `base_commit` (SHA completo del commit remoto atteso) e `delete` (lista dei file versionati da rimuovere). Non è un file da copiare nel repository. Per evitare collisioni, le patch sono applicate una alla volta, in ordine esplicito quando ce ne sono più di una. Le patch riuscite finiscono in `BM_patches/applied/`; le patch fallite restano in attesa, non vengono cancellate. La directory `failed/` è riservata alla gestione manuale.
+
+## Worker e log (come Overlay Manager)
+
+- `TEST_BATCH_MAX_WORKERS=4 ./deploy.sh` — default 4, limite massimo 4. Impostare 1 o 2 per diagnosi.
+- `TEST_MIN_AVAILABLE_MEMORY_MB=3072` — RAM minima prima dell'avvio dei test; `TEST_BATCH_MIN_AVAILABLE_MEMORY_MB=1536` — soglia di arresto.
+- `TEST_BATCH_PARALLEL_RESERVE_MB=1000` — margine di ammissione per ogni worker concorrente già attivo.
+- `TEST_BATCH_MAX_RSS_MB=4096` — limite RSS del gruppo di ciascun worker; `TEST_BATCH_MAX_SWAP_PERCENT=90` — limite di uso swap.
+- `BM_TEST_TIMEOUT_SEC=180` — timeout per singolo file; `TEST_BATCH_TIMEOUT_SECONDS` è accettato come fallback. Nessun test può essere saltato per proseguire il deploy.
+- `FOLLOW_LOGS=0 ./deploy.sh` — non seguire il journal; di default il journal delle istanze avviate viene seguito dopo il successo, fuori dal lock. Ctrl+C esce dai log senza arrestare le istanze.
+- Il numero di worker pytest non modifica le tre istanze systemd del bot. Per impostazione predefinita i servizi spenti restano spenti; usare `--start` per avviare tutti.
+
+## Snapshot e protezione dati
+
+- CODE: nome timestampato con branch; la precedente passa in `BM_snapshots/old_snapshots/`. Conservazione automatica delle ultime 30 CODE/pre-deploy storiche. Verifica CRC e controllo dei percorsi Git; non è uno scanner universale di credenziali hardcoded.
+- FULL: una copia stabile per branch, aggiornata al deploy se assente o più vecchia di 7 giorni; una copia recente non viene rigenerata per ogni patch. Creazione preventiva (prima del cambio versione), sostituzione atomica dopo verifica CRC. Contiene dati locali, configurazioni reali, dipendenze congelate e unità systemd base leggibili. È privata (0600), non va caricata su GitHub o condivisa. La FULL non è una copia del sistema operativo e non include `.venv`, `.git`, cache, patch/snapshot, risorse o configurazioni esterne al progetto, né i drop-in systemd. Il ripristino è manuale e va collaudato su una directory separata prima della produzione.
+- I database SQLite configurati tramite `DB_PATH` dei tre file env (o default) devono essere interni al progetto; per ogni DB non vuoto si usa `sqlite3.Connection.backup`, con `quick_check` e senza archiviare WAL/SHM già incorporati. Eventuali database esterni o sidecar sconosciuti bloccano la FULL. Le FULL manuali con bot attivo garantiscono la coerenza di ogni DB SQLite, non una transazione unica tra DB e altri file.
+- Riserva disco predefinita 4096 MiB (`BM_DISK_RESERVE_MB`), RAM minima disponibile 1024 MiB (`BM_MIN_RAM_MB`), timeout per file di test 180 s (`BM_TEST_TIMEOUT_SEC`). Una FULL non riuscita blocca il deploy quando richiesta. Nessun timer installato; la cadenza si verifica al deploy.
+
+## Sequenza e recupero
+
+Il candidato viene creato in una worktree temporanea, poi testato in una copia separata senza file locali, token o DB di produzione, con HOME e DB_PATH temporanei e rete Python bloccata via audit hook. È un isolamento applicativo, non una sandbox OS: eseguire solo patch fidate. I file test sono eseguiti in interpreti distinti, con fino a quattro worker simultanei. Ogni file ha una copia di lavoro, HOME, TMPDIR e DB propri. Il supervisore riduce il parallelismo se manca RAM e controlla RSS dei gruppi di processi, RAM globale e swap; i test infrastrutturali che avviano altri processi vengono eseguiti da soli. La durata storica dei file determina la priorità e il report `BM_snapshots/pytest-batches-last-success.json` viene aggiornato solo dopo una suite riuscita. Non viene importato il runner OM direttamente, perché i test BM usano stub globali incompatibili con più file nello stesso interprete. Gli esiti negativi e i timeout dei singoli file vengono raccolti fino al termine della suite, poi riepilogati; qualsiasi errore blocca il deploy prima della pubblicazione. Le guardie di sicurezza (ad esempio RAM insufficiente) interrompono subito la procedura. Le dipendenze del venv esistente non vengono aggiornate automaticamente.
+
+Dopo il gate, arresto delle istanze attive, snapshot preventivi, fast-forward locale e push. In caso di errore prima della pubblicazione viene tentato il ripristino locale e delle istanze precedenti. In caso di errore di rete durante un push controllare HEAD remoto: il server potrebbe aver accettato il commit prima della perdita di connessione. Dopo la pubblicazione, nessun rollback automatico del database o del codice: un eventuale avvio può avere eseguito migrazioni. Controllare i log e scegliere un recupero esplicito.
+
+```
+git status -sb
+git log -3 --oneline
+sudo systemctl status barcellometro@main barcellometro@worker1 barcellometro@worker2 --no-pager
+sudo journalctl -u barcellometro@main -u barcellometro@worker1 -u barcellometro@worker2 -n 100 --no-pager
+```
+
+Il controllo di avvio è limitato allo stato systemd dopo 8 secondi: non certifica la connessione Discord né il funzionamento applicativo.

@@ -65,3 +65,7 @@ node_modules/
 # === Docker / Compose local overrides ===
 docker-compose.override.yml
 
+
+# Local deployment artifacts
+/BM_patches/
+/BM_snapshots/
