@@ -90,7 +90,7 @@ def create_bot(config: AppConfig) -> tuple[commands.Bot, ServiceRegistry]:
     bot = commands.Bot(command_prefix="!", intents=intents)
     registry = ServiceRegistry()
 
-    database_service = create_live_repository(config.database, sqlite_path=config.db_path)
+    database_service = create_live_repository(config.database)
     ingest_service = IngestService(database_service)
     stt_local_service = FasterWhisperSttService(database_service)
     status_service = None

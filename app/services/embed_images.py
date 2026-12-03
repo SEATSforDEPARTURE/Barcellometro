@@ -8,7 +8,7 @@ from urllib.parse import urlparse
 import discord
 
 from app.services.database_runtime import is_postgres
-from app.services.database import DatabaseService
+from app.services.postgres_repository import PostgresRepository
 
 IMAGES_ENABLED_KEY = "embed_images.enabled"
 IMAGES_GLOBAL_IMAGE_KEY = "embed_images.global_image"
@@ -146,7 +146,7 @@ def pop_embed_images_meta(embed: discord.Embed) -> EmbedImagesMeta | None:
 
 
 class EmbedImagesService:
-    def __init__(self, database: DatabaseService) -> None:
+    def __init__(self, database: PostgresRepository) -> None:
         self._database = database
 
     async def set_enabled(self, enabled: bool) -> None:

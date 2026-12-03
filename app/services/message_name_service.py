@@ -4,7 +4,7 @@ import re
 from datetime import datetime
 from typing import Any
 
-from app.services.database import DatabaseService
+from app.services.postgres_repository import PostgresRepository
 
 
 def is_valid_snowflake(value: str) -> bool:
@@ -22,7 +22,7 @@ def parse_iso_ts(ts: str | None) -> datetime | None:
 
 async def resolve_primary_message_id(
     *,
-    database: DatabaseService,
+    database: PostgresRepository,
     channel_id: str,
     start_ts: str,
     end_ts: str,
@@ -60,7 +60,7 @@ async def resolve_primary_message_id(
 
 async def resolve_display_name_from_message_id(
     *,
-    database: DatabaseService,
+    database: PostgresRepository,
     guild_id: str,
     channel_id: str,
     message_id: str | None,

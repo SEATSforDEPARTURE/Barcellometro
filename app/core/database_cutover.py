@@ -68,11 +68,10 @@ def read_state(root=None):
 
 
 def require_live_backend(config, root=None):
+    # PostgreSQL-only runtime: even a missing local marker must never enable SQLite.
+    if config.backend != 'postgresql':
+        raise RuntimeError('SQLite startup blocked: PostgreSQL is required; no automatic rollback')
     state = read_state(root)
-    if config.backend == 'sqlite':
-        if state is not None:
-            raise RuntimeError('SQLite startup blocked by cutover state; no automatic rollback')
-        return None
     if (state is None or state['phase'] != 'postgresql'
             or not validate_production_dsn(config.postgres_dsn)
             or state['dsn_sha256'] != dsn_fingerprint(config.postgres_dsn)):

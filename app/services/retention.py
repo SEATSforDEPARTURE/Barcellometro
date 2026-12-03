@@ -5,13 +5,13 @@ import logging
 from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
 
-from app.services.database import DatabaseService
+from app.services.postgres_repository import PostgresRepository
 
 logger = logging.getLogger(__name__)
 
 
 class RetentionService:
-    def __init__(self, database: DatabaseService, default_days: int) -> None:
+    def __init__(self, database: PostgresRepository, default_days: int) -> None:
         self._database = database
         self._default_days = default_days
         self._retention_days: int = default_days

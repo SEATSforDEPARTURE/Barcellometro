@@ -7,7 +7,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from app.services.database_runtime import is_postgres
-from app.services.database import DatabaseService
+from app.services.postgres_repository import PostgresRepository
 
 _MODERATION_ACTION_EVENT_TYPES = (
     "join",
@@ -67,7 +67,7 @@ class GreetingsBackfillService:
     LAST_RUN_IMPORTED_KEY = "greetings.backfill.last_run_imported_count"
     LAST_RUN_SKIPPED_KEY = "greetings.backfill.last_run_skipped_count"
 
-    def __init__(self, database: DatabaseService) -> None:
+    def __init__(self, database: PostgresRepository) -> None:
         self._database = database
         self._lock = asyncio.Lock()
         self._enabled = False

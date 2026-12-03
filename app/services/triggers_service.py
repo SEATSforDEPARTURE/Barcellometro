@@ -31,7 +31,7 @@ from app.services.barcello_window_defaults import resolve_window_minutes
 from app.services.community_insights import CommunityInsightsService
 from app.services.climate_analysis_service import ClimateAnalysisService
 from app.config.file_loader import load_json_file
-from app.services.database import DatabaseService
+from app.services.postgres_repository import PostgresRepository
 from app.services.entitlements import EntitlementsService
 from app.services.ingest import EventEnvelope
 from app.services.qna_session_store import QnaSession, QnaSessionStore
@@ -122,7 +122,7 @@ class TriggerEngineService:
 
     def __init__(
         self,
-        database: DatabaseService,
+        database: PostgresRepository,
         barcello: BarcelloService,
         entitlements: EntitlementsService,
         ai_service,

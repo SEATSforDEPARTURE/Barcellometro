@@ -11,7 +11,7 @@ import discord
 
 from app.services.database_runtime import is_postgres
 from app.core.config_paths import AURA_MISSIONS_JSON, AURA_RULES_JSON
-from app.services.database import DatabaseService
+from app.services.postgres_repository import PostgresRepository
 from app.config.file_loader import load_json_file
 from app.services.entitlements import EntitlementsService
 
@@ -218,7 +218,7 @@ def normalize_text_for_matching(text: str) -> str:
 
 
 class AuraMissionService:
-    def __init__(self, database: DatabaseService, scoring: AuraScoringService) -> None:
+    def __init__(self, database: PostgresRepository, scoring: AuraScoringService) -> None:
         self._db = database
         self._scoring = scoring
 
@@ -407,7 +407,7 @@ class AuraMissionService:
 
 
 class AuraScoringService:
-    def __init__(self, database: DatabaseService) -> None:
+    def __init__(self, database: PostgresRepository) -> None:
         self._db = database
         self._rules = load_aura_rules()
 
@@ -566,7 +566,7 @@ class AuraScoringService:
 
 
 class AuraEligibilityService:
-    def __init__(self, database: DatabaseService, entitlements: EntitlementsService) -> None:
+    def __init__(self, database: PostgresRepository, entitlements: EntitlementsService) -> None:
         self._db = database
         self._entitlements = entitlements
 
@@ -663,7 +663,7 @@ class AuraEligibilityService:
 
 
 class AuraRollingStatsService:
-    def __init__(self, database: DatabaseService) -> None:
+    def __init__(self, database: PostgresRepository) -> None:
         self._db = database
         self._scoring = AuraScoringService(database)
         self._missions = AuraMissionService(database, self._scoring)
@@ -862,7 +862,7 @@ class AuraRollingStatsService:
 
 
 async def compute_and_store_aura_result(
-    db: DatabaseService,
+    db: PostgresRepository,
     *,
     guild_id: str,
     user_id: str,
@@ -909,7 +909,7 @@ async def compute_and_store_aura_result(
 class AuraAggregationJob:
     def __init__(
         self,
-        database: DatabaseService,
+        database: PostgresRepository,
         bot: discord.Client,
         eligibility_service: AuraEligibilityService,
         *,
@@ -992,7 +992,7 @@ class ArchetypeAnalyzerService:
 
     def __init__(
         self,
-        database: DatabaseService,
+        database: PostgresRepository,
         bot: discord.Client,
         eligibility_service: AuraEligibilityService,
         *,

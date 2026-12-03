@@ -4,7 +4,7 @@ import json
 import logging
 from typing import Any
 
-from app.services.database import DatabaseService
+from app.services.postgres_repository import PostgresRepository
 
 logger = logging.getLogger(__name__)
 
@@ -39,7 +39,7 @@ DEFAULT_POLICIES = {
 
 
 class EntitlementsService:
-    def __init__(self, database: DatabaseService) -> None:
+    def __init__(self, database: PostgresRepository) -> None:
         self._database = database
 
     async def resolve_profile(self, member: Any) -> str:

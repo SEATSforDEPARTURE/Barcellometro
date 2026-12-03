@@ -10,7 +10,7 @@ from collections.abc import Iterable
 import discord
 
 from app.services.database_runtime import is_database_contention, is_postgres
-from app.services.database import DatabaseService
+from app.services.postgres_repository import PostgresRepository
 from app.services.embed_public_service_keys import list_embed_service_aliases, resolve_public_embed_service_key
 from app.services.embed_status_placeholders import render_supported_placeholders
 from app.services.footer import SUPPORTED_FOOTER_SERVICES, footer_service_category, get_footer_meta, normalize_footer_thumbnail
@@ -486,7 +486,7 @@ def copy_author_meta(source: discord.Embed, target: discord.Embed) -> discord.Em
 
 
 class AuthorService:
-    def __init__(self, database: DatabaseService) -> None:
+    def __init__(self, database: PostgresRepository) -> None:
         self._database = database
         self._known_services: set[str] = set()
         self._known_service_sources: dict[str, set[str]] = {}

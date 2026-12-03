@@ -1,4 +1,13 @@
-# PostgreSQL migration — BM-0010 (foundation)
+# PostgreSQL migration — historical rollout and current operation
+
+**Current state (BM-0020):** the Discord runtime accepts PostgreSQL only.
+The old SQLite startup path is removed, even if the local cutover marker is
+missing. Earlier sections are historical patch notes, not current configuration
+instructions. SQLite data, test fixtures and migration/backup tools are retained.
+If a pre-activation cutover is aborted on an older deployment, the historical
+SQLite release must be used; never revert to SQLite after PostgreSQL writes.
+
+## BM-0010 (foundation)
 
 ## State and limits
 
@@ -585,3 +594,16 @@ Compare actual plans, rows filtered and blocks as well as timings; cache warmth,
 sampled rows and ongoing traffic can differ. The native release gate installs
 and verifies all five indexes twice in its isolated test database and includes
 them in the dump/restore comparison. It does not install indexes in production.
+
+
+## BM-0020 — PostgreSQL-only application boundary
+
+The bot's config loader, live factory and runtime initialization reject legacy
+SQLite regardless of local state. Services refer to the native repository rather
+than importing the SQLite implementation for annotations. The private active
+marker, DSN fingerprint, database/role and committed receipt remain mandatory.
+`DB_PATH` is not read by runtime configuration; deployment and migration tools
+still use it when locating the retained SQLite source. Existing compatibility
+branches and exception handling for legacy unit tests are retained, as are the
+legacy repository and aiosqlite test dependency. No data, DDL, service settings
+or production configuration files are modified.

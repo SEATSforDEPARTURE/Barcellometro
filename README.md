@@ -10,6 +10,7 @@ Bot Discord modulare in Python con architettura future-proof basata su service r
 python -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
+pip install -r tools/maintenance/requirements_postgres.txt
 ```
 
 2. Copia `.env.example` in `.env` e compila i valori:
@@ -33,7 +34,9 @@ Per i dettagli operativi sui config centralizzati vedi `settings/README.md`.
 
 - `DISCORD_TOKEN`: token del bot.
 - `GUILD_ID`: ID della guild su cui sincronizzare i comandi.
-- `DB_PATH`: path del database SQLite (default `bot.sqlite`).
+- `BM_DB_BACKEND`: `postgresql` (obbligatorio per il bot).
+- `BM_POSTGRES_DSN`: DSN privata del database PostgreSQL dedicato; non condividere.
+- `DB_PATH`: solo strumenti storici di migrazione/backup SQLite, non utilizzato dal bot.
 - `DEFAULT_RETENTION_DAYS`: giorni di retention iniziali.
 - `IGNORE_BOTS`: ignora messaggi bot.
 - `LOG_LEVEL`: livello di logging.
@@ -59,6 +62,10 @@ Per i dettagli operativi sui config centralizzati vedi `settings/README.md`.
 - `VOICE_INGEST_CIRCUIT_BREAKER_COOLDOWN_SEC`: cooldown breaker (secondi).
 
 ## Run
+
+Il bot richiede il cutover PostgreSQL attivo e una ricevuta corrispondente;
+non inizializza automaticamente un database vuoto e non avvia più SQLite.
+Vedi [procedura di migrazione e recupero](docs/postgresql_migration.md).
 
 ```bash
 python -m app.main

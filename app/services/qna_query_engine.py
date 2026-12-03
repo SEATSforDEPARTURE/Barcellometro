@@ -14,7 +14,7 @@ import discord
 
 from app.services.database_runtime import is_postgres
 from app.services.barcello_service import BarcelloService
-from app.services.database import DatabaseService
+from app.services.postgres_repository import PostgresRepository
 
 logger = logging.getLogger(__name__)
 ROME_TZ = ZoneInfo("Europe/Rome")
@@ -51,7 +51,7 @@ class QnaAnswerResult:
 
 
 class QnaQueryEngine:
-    def __init__(self, *, database: DatabaseService, ai_service: Any, barcello: BarcelloService) -> None:
+    def __init__(self, *, database: PostgresRepository, ai_service: Any, barcello: BarcelloService) -> None:
         self._db = database
         self._ai = ai_service
         self._barcello = barcello

@@ -12,7 +12,7 @@ from collections.abc import Awaitable, Callable, Iterable
 import discord
 
 from app.services.database_runtime import is_database_contention, is_postgres
-from app.services.database import DatabaseService
+from app.services.postgres_repository import PostgresRepository
 from app.services.embed_status_placeholders import render_supported_placeholders
 
 logger = logging.getLogger(__name__)
@@ -420,7 +420,7 @@ def copy_footer_meta(source: discord.Embed, target: discord.Embed) -> discord.Em
 
 
 class FooterService:
-    def __init__(self, database: DatabaseService) -> None:
+    def __init__(self, database: PostgresRepository) -> None:
         self._database = database
         self._known_services: set[str] = set()
         self._known_service_sources: dict[str, set[str]] = {}

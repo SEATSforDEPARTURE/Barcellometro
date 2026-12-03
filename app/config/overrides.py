@@ -12,7 +12,7 @@ from app.core.config_paths import ENTITLEMENTS_JSON
 from app.config.file_loader import load_json_file
 
 if TYPE_CHECKING:
-    from app.services.database import DatabaseService
+    from app.services.postgres_repository import PostgresRepository
 
 logger = logging.getLogger(__name__)
 
@@ -129,7 +129,7 @@ class ConfigOverridesService:
     }
     """
 
-    def __init__(self, database: DatabaseService, *, config_path: str | Path | None = None) -> None:
+    def __init__(self, database: PostgresRepository, *, config_path: str | Path | None = None) -> None:
         self._database = database
         raw_config_path = config_path or os.getenv("ENTITLEMENTS_CONFIG_PATH", str(ENTITLEMENTS_JSON))
         self._config_path = Path(raw_config_path)

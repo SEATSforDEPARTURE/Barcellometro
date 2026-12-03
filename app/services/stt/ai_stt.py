@@ -3,14 +3,14 @@ from __future__ import annotations
 import logging
 
 from app.services.ai import AiService
-from app.services.database import DatabaseService
+from app.services.postgres_repository import PostgresRepository
 from app.services.stt.base import TranscriptResult
 
 logger = logging.getLogger(__name__)
 
 
 class AiSttService:
-    def __init__(self, database: DatabaseService, ai_service: AiService) -> None:
+    def __init__(self, database: PostgresRepository, ai_service: AiService) -> None:
         self._database = database
         self._ai_service = ai_service
 

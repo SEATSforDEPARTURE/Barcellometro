@@ -17,8 +17,6 @@ def test_configuration_and_pool_defaults():
     assert DatabaseConfig.from_env({}, instance_mode='worker1').pool_max == 2
     c = DatabaseConfig.from_env({'BM_DB_BACKEND': 'postgresql', 'BM_POSTGRES_DSN': 'secret-dsn'})
     assert 'secret-dsn' not in repr(c)
-    with pytest.raises(RuntimeError, match='not enabled'):
-        c.require_live_sqlite()
 
 
 @pytest.mark.parametrize('env', [
@@ -35,14 +33,15 @@ def test_invalid_config(env):
         DatabaseConfig.from_env(env)
 
 
-def test_live_config_remains_sqlite_and_refuses_early_cutover(monkeypatch):
+def test_live_config_refuses_sqlite_and_early_cutover(monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)
     monkeypatch.setattr('app.core.config.load_dotenv', lambda: None)
     monkeypatch.setenv('BM_DB_BACKEND', 'sqlite')
     monkeypatch.setenv('DB_PATH', 'custom.sqlite')
     monkeypatch.setenv('INSTANCE_MODE', 'worker2')
-    c = load_config()
-    assert c.db_path == c.database.sqlite_path == 'custom.sqlite'
-    assert c.database.pool_max == 2
+    with pytest.raises(RuntimeError, match='SQLite startup blocked'):
+        load_config()
+    assert DatabaseConfig.from_env({}, instance_mode='worker2').pool_max == 2
     monkeypatch.setenv('BM_DB_BACKEND', 'postgresql')
     monkeypatch.setenv('BM_POSTGRES_DSN', 'secret-dsn')
     with pytest.raises(RuntimeError, match='No SQLite fallback'):

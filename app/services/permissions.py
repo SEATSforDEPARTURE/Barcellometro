@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Optional
 
-from app.services.database import DatabaseService
+from app.services.postgres_repository import PostgresRepository
 
 logger = logging.getLogger(__name__)
 
@@ -26,7 +26,7 @@ class PermissionResult:
 
 
 class CommandGuardService:
-    def __init__(self, database: DatabaseService) -> None:
+    def __init__(self, database: PostgresRepository) -> None:
         self._database = database
         self._metrics = {
             "checks": 0,

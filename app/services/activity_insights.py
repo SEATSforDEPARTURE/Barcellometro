@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
-from app.services.database import DatabaseService
+from app.services.postgres_repository import PostgresRepository
 
 logger = logging.getLogger(__name__)
 ROME_TZ = ZoneInfo("Europe/Rome")
@@ -50,7 +50,7 @@ class ChannelActivityDetails:
 
 
 class ActivityInsightsService:
-    def __init__(self, database: DatabaseService) -> None:
+    def __init__(self, database: PostgresRepository) -> None:
         self._database = database
 
     @staticmethod

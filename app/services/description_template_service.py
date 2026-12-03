@@ -14,7 +14,7 @@ from app.services.embed_public_service_keys import (
     resolve_public_embed_service_key,
 )
 from app.services.embed_status_placeholders import placeholder_names_for_system
-from app.services.database import DatabaseService
+from app.services.postgres_repository import PostgresRepository
 from app.shared.discord.embed_body import DISCORD_DESCRIPTION_MAX, format_standard_description
 
 _DESCRIPTION_TEMPLATE_KEY_PREFIX = "description_template:"
@@ -39,7 +39,7 @@ class DescriptionTemplateStatusSnapshot:
 
 
 class DescriptionTemplateService:
-    def __init__(self, database: DatabaseService) -> None:
+    def __init__(self, database: PostgresRepository) -> None:
         self._database = database
 
     def _key_for_service(self, service: str) -> str:

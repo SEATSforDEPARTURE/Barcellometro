@@ -18,7 +18,7 @@ from app.renderers.channel_summary import MessageMeta, QuoteRenderItem, build_ch
 from app.services.barcello_service import BarcelloResult, BarcelloService
 from app.services.aura import aura_reason_to_human
 from app.renderers.aura_renderer import ChannelAuraEmbedData, ChannelAuraMissionTrend, ChannelAuraTopUserItem, build_channel_aura_advice, build_channel_aura_embed
-from app.services.database import DatabaseService
+from app.services.postgres_repository import PostgresRepository
 from app.services.content_summary_service import SummaryResult, SummaryService
 from app.shared.discord.embed_limits import _estimate_embed_size, estimate_embeds_total_size
 from app.services.message_name_service import resolve_display_name_from_message_id, resolve_primary_message_id, safe_display_name
@@ -126,7 +126,7 @@ async def compute_moment_barcello_map(
 class ChannelSummaryService:
     def __init__(
         self,
-        database: DatabaseService,
+        database: PostgresRepository,
         bot: discord.Client,
         summary_service: SummaryService,
         barcello_service: BarcelloService,

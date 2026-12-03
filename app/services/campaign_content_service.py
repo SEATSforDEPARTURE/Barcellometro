@@ -40,7 +40,7 @@ from app.services.campaign_content_formatter import (
     sanitize_public_news_text,
     sanitize_horoscope_text,
 )
-from app.services.database import DatabaseService
+from app.services.postgres_repository import PostgresRepository
 from app.services.footer import FooterService, attach_footer_meta, render_footer_text
 from app.services.footer import attach_footer_meta_to_all
 from app.services.discord_embed_utils import hydrate_persisted_embed_with_footer
@@ -172,7 +172,7 @@ _HOROSCOPE_ALL_SIGN_PREFIXES = tuple(
 class CampaignContentService:
     def __init__(
         self,
-        database: DatabaseService,
+        database: PostgresRepository,
         bot: discord.Client,
         ai_service: Optional[AiService] = None,
         translate_service: TranslateService | None = None,

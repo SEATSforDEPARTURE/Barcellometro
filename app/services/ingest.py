@@ -5,7 +5,7 @@ import logging
 from dataclasses import dataclass, field
 from typing import Any, Awaitable, Callable, Optional
 
-from app.services.database import DatabaseService
+from app.services.postgres_repository import PostgresRepository
 
 logger = logging.getLogger(__name__)
 
@@ -29,7 +29,7 @@ EventConsumer = Callable[[EventEnvelope], Awaitable[None]]
 
 
 class IngestService:
-    def __init__(self, database: DatabaseService) -> None:
+    def __init__(self, database: PostgresRepository) -> None:
         self._database = database
         self._consumers: list[EventConsumer] = []
         self._metrics = {

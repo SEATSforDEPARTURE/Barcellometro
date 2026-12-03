@@ -1,7 +1,7 @@
 """Native asynchronous PostgreSQL transport, not a SQLite SQL translator.
 
-BM-0010: available to future repositories and isolated tools only. It is not
-registered with the running Discord bot. The driver is loaded on explicit open.
+Used by the running Discord bot and isolated tools. The driver is loaded on
+explicit open.
 """
 from __future__ import annotations
 

@@ -7,7 +7,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from app.services.barcello_service import DEFAULT_MITIGATION_FACTORS, DEFAULT_WEIGHT_MULTIPLIERS
-from app.services.database import DatabaseService
+from app.services.postgres_repository import PostgresRepository
 
 logger = logging.getLogger(__name__)
 
@@ -21,7 +21,7 @@ class CalibrationResult:
 
 
 class BarcelloCalibrationService:
-    def __init__(self, database: DatabaseService) -> None:
+    def __init__(self, database: PostgresRepository) -> None:
         self._database = database
 
     async def run_calibration(self, days: int = 14, min_samples: int = 20) -> dict[str, Any]:

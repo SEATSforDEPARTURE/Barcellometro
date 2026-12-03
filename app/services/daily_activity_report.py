@@ -18,7 +18,7 @@ from app.renderers.activity_report_renderer import build_daily_activity_details_
 from app.plugins.commands_modular.time_windows import infer_rolling_window_request
 from app.services.activity_insights import ActivityInsightsService
 from app.services.author import attach_author_meta, attach_author_meta_to_all
-from app.services.database import DatabaseService
+from app.services.postgres_repository import PostgresRepository
 from app.services.footer import FooterService
 from app.services.daily_activity_sorting import sort_channels_like_discord, sort_inactive_entries
 from app.shared.discord.component_notices import send_standard_component_notice
@@ -170,7 +170,7 @@ class DailyReportPaginationView(discord.ui.View):
 class DailyActivityReportService:
     def __init__(
         self,
-        database: DatabaseService,
+        database: PostgresRepository,
         bot: discord.Client,
         activity_service: ActivityInsightsService,
         inactive_members_moderation: Any | None = None,

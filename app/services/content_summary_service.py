@@ -12,7 +12,7 @@ from typing import Any, Iterable, Optional
 from app.services.ai_utils import model_display_name, parse_model_string
 from app.services.aura import resolve_aura_reason_label
 from app.services.barcello_service import NEGATIVE_KEYWORDS
-from app.services.database import DatabaseService
+from app.services.postgres_repository import PostgresRepository
 
 logger = logging.getLogger(__name__)
 MOMENT_TEXT_LIMIT = 200
@@ -376,7 +376,7 @@ def _estimate_summary_prompt_tokens(char_count: int) -> int:
 
 
 class SummaryService:
-    def __init__(self, database: DatabaseService, ai_service: Any | None = None, *, cache_ttl_seconds: int = 90) -> None:
+    def __init__(self, database: PostgresRepository, ai_service: Any | None = None, *, cache_ttl_seconds: int = 90) -> None:
         self._database = database
         self._ai_service = ai_service
         self._cache_ttl = cache_ttl_seconds

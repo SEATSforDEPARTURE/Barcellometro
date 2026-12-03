@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Any, Awaitable, Callable, Optional
 
-from app.services.database import DatabaseService
+from app.services.postgres_repository import PostgresRepository
 
 logger = logging.getLogger(__name__)
 
@@ -23,7 +23,7 @@ BackfillHandler = Callable[[datetime, datetime], Awaitable[BackfillResult]]
 
 
 class BackfillService:
-    def __init__(self, database: DatabaseService, default_days: int) -> None:
+    def __init__(self, database: PostgresRepository, default_days: int) -> None:
         self._database = database
         self._default_days = default_days
         self._backfill_days = default_days

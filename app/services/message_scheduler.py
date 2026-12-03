@@ -14,7 +14,7 @@ from app.shared.discord.author_pipeline import finalize_embeds_author
 
 from app.services.barcello_service import BarcelloService
 from app.services.community_insights import CommunityInsightsService
-from app.services.database import DatabaseService
+from app.services.postgres_repository import PostgresRepository
 from app.services.ai import AiService
 from app.services.automatic_ai import automatic_ai_scope, AutomaticAiBlocked
 from app.services.database_runtime import is_postgres
@@ -193,7 +193,7 @@ class CapSettings:
 class MessageSchedulerService:
     def __init__(
         self,
-        database: DatabaseService,
+        database: PostgresRepository,
         bot: discord.Client,
         *,
         community_insights: Optional[CommunityInsightsService] = None,

@@ -1,7 +1,7 @@
-"""Database configuration for the staged PostgreSQL migration.
+"""Configuration for native PostgreSQL.
 
-This module does not connect to either database. The live application remains
-SQLite-only until the complete PostgreSQL repository is implemented and tested.
+The legacy SQLite backend value is accepted only to diagnose obsolete
+configuration explicitly; the runtime and factory reject it unconditionally.
 """
 from __future__ import annotations
 
@@ -13,7 +13,6 @@ from typing import Mapping
 @dataclass(frozen=True)
 class DatabaseConfig:
     backend: str = "sqlite"
-    sqlite_path: str = "bot.sqlite"
     postgres_dsn: str = field(default="", repr=False)
     pool_min: int = 1
     pool_max: int = 3
@@ -26,8 +25,6 @@ class DatabaseConfig:
     def __post_init__(self) -> None:
         if self.backend not in {"sqlite", "postgresql"}:
             raise ValueError("BM_DB_BACKEND must be sqlite or postgresql")
-        if not self.sqlite_path:
-            raise ValueError("DB_PATH cannot be empty")
         if self.backend == "postgresql" and not self.postgres_dsn.strip():
             raise ValueError("BM_POSTGRES_DSN is required for PostgreSQL")
         if not 1 <= self.pool_min <= self.pool_max <= 7:
@@ -49,7 +46,6 @@ class DatabaseConfig:
                 raise ValueError(f"{name} must be an integer") from None
         return cls(
             backend=env.get("BM_DB_BACKEND", "sqlite").strip().lower(),
-            sqlite_path=env.get("DB_PATH", "bot.sqlite"),
             postgres_dsn=env.get("BM_POSTGRES_DSN", ""),
             pool_min=number("BM_POSTGRES_POOL_MIN", 1),
             pool_max=number("BM_POSTGRES_POOL_MAX", 2 if worker else 3),
@@ -60,6 +56,3 @@ class DatabaseConfig:
             application_name=f"barcellometro-{mode if mode in {'main', 'worker', 'worker1', 'worker2'} else 'main'}",
         )
 
-    def require_live_sqlite(self) -> None:
-        if self.backend != "sqlite":
-            raise RuntimeError("PostgreSQL runtime is not enabled yet; complete migration and cutover first. No SQLite fallback.")

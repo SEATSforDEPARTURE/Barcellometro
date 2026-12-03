@@ -5,7 +5,7 @@ from typing import Any
 
 import discord
 
-from app.services.database import DatabaseService
+from app.services.postgres_repository import PostgresRepository
 from app.services.dm_template_placeholders import DM_BASE_SUPPORTED_PLACEHOLDERS, build_dm_base_placeholder_payload, render_dm_template
 from app.services.greetings_copy_service import get_greetings_title_parts
 from app.services.member_flow_notifications import _GREETINGS_MODERATION_FIELD_NAME
@@ -36,7 +36,7 @@ USERS_DM_SERVICE_NAME = "users"
 
 
 class UsersModerationDmService:
-    def __init__(self, database: DatabaseService, bot: discord.Client | None = None) -> None:
+    def __init__(self, database: PostgresRepository, bot: discord.Client | None = None) -> None:
         self._database = database
         self._bot = bot
 

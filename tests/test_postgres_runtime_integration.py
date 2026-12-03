@@ -21,11 +21,17 @@ from app.services.scheduled_publications import TABLES, claim, skip_expired, rec
 from tests.test_postgres_schema_repository import LocalExecutor
 
 
-def test_backend_factory_and_runtime_guard():
-    cfg = DatabaseConfig(sqlite_path='unused.sqlite')
-    sqlite = create_live_repository(cfg)
-    assert sqlite.db_path == 'unused.sqlite'
-    assert not is_postgres(sqlite)
+def test_backend_factory_and_runtime_guard(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    cfg = DatabaseConfig(backend='sqlite')
+    with pytest.raises(RuntimeError, match='SQLite startup blocked'):
+        create_live_repository(cfg)
+    with pytest.raises(RuntimeError, match='SQLite repository creation blocked'):
+        create_repository(cfg)
+    legacy = SimpleNamespace(initialize_schema=AsyncMock())
+    with pytest.raises(RuntimeError, match='Non-PostgreSQL runtime'):
+        asyncio.run(initialize_runtime_database(legacy))
+    legacy.initialize_schema.assert_not_awaited()
     pgcfg = DatabaseConfig(backend='postgresql', postgres_dsn='not-a-real-dsn')
     pg = create_repository(pgcfg)
     assert is_postgres(pg)

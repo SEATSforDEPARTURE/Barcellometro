@@ -13,7 +13,7 @@ from zoneinfo import ZoneInfo
 import discord
 
 from app.services.discord_embed_utils import FIELD_MAX, safe_add_field, safe_set_description
-from app.services.database import DatabaseService
+from app.services.postgres_repository import PostgresRepository
 from app.services.footer import attach_footer_meta, attach_footer_meta_to_all
 from app.services.greetings_copy_service import get_greetings_title_parts
 from app.services.dm_template_placeholders import render_dm_template
@@ -207,7 +207,7 @@ class GraceExpiredActionsView(discord.ui.View):
 
 
 class InactiveMembersModerationService:
-    def __init__(self, database: DatabaseService, bot: discord.Client, *, member_flow_notifications: Any | None = None,
+    def __init__(self, database: PostgresRepository, bot: discord.Client, *, member_flow_notifications: Any | None = None,
                  activity_recovery: InactivityActivityRecovery | None = None) -> None:
         self._database = database
         self._bot = bot

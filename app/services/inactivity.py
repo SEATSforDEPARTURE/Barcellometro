@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
-from app.services.database import DatabaseService
+from app.services.postgres_repository import PostgresRepository
 
 ROME_TZ = ZoneInfo("Europe/Rome")
 
@@ -17,7 +17,7 @@ class InactivityEntry:
 
 
 class InactivityService:
-    def __init__(self, database: DatabaseService) -> None:
+    def __init__(self, database: PostgresRepository) -> None:
         self._database = database
 
     async def compute_inactive_users_for_channel(

@@ -8,7 +8,7 @@ from openai import AsyncOpenAI
 
 from app.services.ai_backends.ollama_backend import OllamaBackend
 from app.services.ai_utils import parse_model_string
-from app.services.database import DatabaseService
+from app.services.postgres_repository import PostgresRepository
 from app.services.automatic_ai import AutomaticProviderGuard, AutomaticAiBlocked, is_automatic_ai
 
 
@@ -32,7 +32,7 @@ class AiService:
         "campaign_prompt",
     )
 
-    def __init__(self, database: DatabaseService, api_key: str) -> None:
+    def __init__(self, database: PostgresRepository, api_key: str) -> None:
         self._database = database
         self._automatic_guard = AutomaticProviderGuard(database)
         self._enabled = False

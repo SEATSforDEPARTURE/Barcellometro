@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
 from app.services.database_runtime import is_database_contention, is_postgres
-from app.services.database import DatabaseService
+from app.services.postgres_repository import PostgresRepository
 from app.services.qna_session_store import QnaSession, SessionScope
 
 logger = logging.getLogger(__name__)
@@ -26,7 +26,7 @@ class PersistedQnaSession:
 
 
 class QnaSessionsRepo:
-    def __init__(self, database: DatabaseService, *, ttl_days: int = QNA_FOLLOWUP_TTL_DAYS) -> None:
+    def __init__(self, database: PostgresRepository, *, ttl_days: int = QNA_FOLLOWUP_TTL_DAYS) -> None:
         self._database = database
         self._ttl = timedelta(days=max(1, int(ttl_days)))
 

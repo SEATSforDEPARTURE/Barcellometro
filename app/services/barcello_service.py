@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
 
-from app.services.database import DatabaseService
+from app.services.postgres_repository import PostgresRepository
 
 logger = logging.getLogger(__name__)
 
@@ -153,7 +153,7 @@ class BarcelloResult:
 
 
 class BarcelloService:
-    def __init__(self, database: DatabaseService, *, cache_ttl_seconds: int = 60) -> None:
+    def __init__(self, database: PostgresRepository, *, cache_ttl_seconds: int = 60) -> None:
         self._database = database
         self._cache_ttl = cache_ttl_seconds
         self._cache: dict[tuple[str, str, int, str], tuple[float, BarcelloResult]] = {}

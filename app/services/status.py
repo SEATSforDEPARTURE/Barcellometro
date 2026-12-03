@@ -3,11 +3,11 @@ from __future__ import annotations
 from typing import Any
 
 from app.services.database_runtime import is_postgres
-from app.services.database import DatabaseService
+from app.services.postgres_repository import PostgresRepository
 
 
 class StatusService:
-    def __init__(self, database: DatabaseService) -> None:
+    def __init__(self, database: PostgresRepository) -> None:
         self._database = database
         self._components: dict[str, Any] = {}
 

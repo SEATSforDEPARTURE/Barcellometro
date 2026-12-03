@@ -1,4 +1,4 @@
-"""Backend selection and runtime boundary for the staged PostgreSQL migration.
+"""PostgreSQL-only runtime boundary.
 
 Production requires a completed migration receipt and active local state.
 Tools can instantiate an explicit repository for isolated tests.
@@ -17,17 +17,16 @@ def is_postgres(database: Any) -> bool:
     return isinstance(database, PostgresRepository)
 
 
-def create_repository(config: DatabaseConfig, *, sqlite_path: str | None = None):
-    if config.backend == 'postgresql':
-        return PostgresRepository(config)
-    from app.services.database import DatabaseService
-    return DatabaseService(sqlite_path if sqlite_path is not None else config.sqlite_path)
+def create_repository(config: DatabaseConfig) -> PostgresRepository:
+    if config.backend != 'postgresql':
+        raise RuntimeError('SQLite repository creation blocked: PostgreSQL is required')
+    return PostgresRepository(config)
 
 
-def create_live_repository(config: DatabaseConfig, *, sqlite_path: str | None = None):
+def create_live_repository(config: DatabaseConfig) -> PostgresRepository:
     # Keep a second gate for programmatic callers of create_bot, not just env.
     require_live_backend(config)
-    return create_repository(config, sqlite_path=sqlite_path)
+    return create_repository(config)
 
 
 async def verify_postgres_schema(database: PostgresRepository, *, expected_database: str) -> None:
@@ -60,7 +59,7 @@ async def initialize_runtime_database(database: Any) -> None:
         except Exception:
             raise RuntimeError('PostgreSQL migration receipt not verified; no SQLite fallback') from None
         return
-    await database.initialize_schema()
+    raise RuntimeError('Non-PostgreSQL runtime repository rejected')
 
 
 def is_database_contention(exc: BaseException) -> bool:

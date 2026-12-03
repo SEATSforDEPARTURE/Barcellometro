@@ -8,7 +8,7 @@ from typing import Optional
 
 from faster_whisper import WhisperModel
 
-from app.services.database import DatabaseService
+from app.services.postgres_repository import PostgresRepository
 from app.services.stt.base import TranscriptResult
 
 
@@ -24,7 +24,7 @@ class _SttConfig:
 
 
 class FasterWhisperSttService:
-    def __init__(self, database: DatabaseService) -> None:
+    def __init__(self, database: PostgresRepository) -> None:
         self._database = database
         self._model: Optional[WhisperModel] = None
         self._config: Optional[_SttConfig] = None
