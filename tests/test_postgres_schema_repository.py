@@ -101,7 +101,17 @@ def test_native_repository_contract_and_dependencies():
     klass = next(n for n in ast.parse(source).body if isinstance(n,ast.ClassDef))
     methods={n.name for n in klass.body if isinstance(n,(ast.FunctionDef,ast.AsyncFunctionDef))}
     common = methods & set(vars(DatabaseService))
-    assert len(common) == 139
+    # All domain methods must be implemented independently, not inherited
+    # from SQLite. Only the transport and SQLite-specific schema lifecycle
+    # methods are allowed to differ.
+    exclusions = {'__init__', 'connect', 'close', 'initialize_schema', 'execute', 'fetchone', 'fetchall', '_execute_write_with_retry'}
+    domain = {name for name, value in vars(DatabaseService).items() if inspect.isfunction(value) and name not in exclusions and not name.startswith('_ensure_')}
+    assert common == domain
+    assert len(common) == 332
+    for name in domain:
+        left = inspect.signature(getattr(DatabaseService, name))
+        right = inspect.signature(getattr(PostgresRepository, name))
+        assert [(p.name,p.kind,p.default) for p in left.parameters.values()] == [(p.name,p.kind,p.default) for p in right.parameters.values()], name
     assert {'increment_usage','record_inactivity_history','create_message_campaign','mark_message_deleted'} <= common
     for n in ast.walk(klass):
         if isinstance(n,ast.Attribute) and isinstance(n.value,ast.Name) and n.value.id=='self':
@@ -235,3 +245,188 @@ def test_publication_candidates_use_native_timestamp_cast_and_fixed_tables():
         with pytest.raises(KeyError): await db.publication_candidates('settings',cutoff)
         assert len(db.queries)==5
     asyncio.run(run())
+
+
+def test_native_moderation_config_and_partial_updates():
+    async def run():
+        db = LocalExecutor()
+        try:
+            await db.upsert_inactivity_config('g', atrio_channel_id='legacy', template_grace='grace', check_interval_minutes=14)
+            await db.set_inactivity_auto_enabled('g', True)
+            await db.upsert_inactivity_config('g', reminder_cooldown_seconds=1800)
+            cfg = await db.get_inactivity_config('g')
+            assert cfg['auto_enabled'] == 1 and cfg['notify_channel_id'] == 'legacy'
+            assert cfg['template_grace'] == cfg['dm_reminder_template'] == 'grace'
+            assert cfg['reminder_cooldown_seconds'] == 1800 and cfg['check_interval_minutes'] == 14
+            await db.upsert_users_dm_config('g', grace_template='DM', cooldown_seconds=60)
+            await db.set_users_dm_enabled('g', False)
+            cfg = await db.get_users_dm_config('g')
+            assert cfg['grace_template'] == 'DM' and cfg['cooldown_seconds'] == 60 and cfg['enabled'] == 0
+            # No read-modify-write for independent policy edits.
+            assert not any('SELECT * FROM inactivity_config' in q or 'SELECT * FROM users_dm_config' in q for q, _ in db.statements[:3])
+        finally: db.conn.close()
+    asyncio.run(run())
+
+
+def test_native_moderation_actions_and_atomic_clear():
+    async def run():
+        db = LocalExecutor()
+        start = '2026-12-03T10:00:00+00:00'; end = '2026-12-04T10:00:00+00:00'
+        try:
+            await db.add_temp_ban('g','u',end,'test')
+            await db.mark_user_kicked('g','u',start)
+            assert [r['user_id'] for r in await db.list_active_tempbans('g',now_iso=start)] == ['u']
+            assert not await db.list_active_tempbans('g',now_iso=end)
+            await db.clear_user_ban_state('g','u')
+            assert not await db.list_inactivity_banned_states('g')
+            assert not await db.list_due_temp_unbans(end)
+            await db.mark_user_reminded('g','u',start)
+            await db.log_moderation_action(guild_id='g',user_id='u',moderator_id='m',action_type='grace',reason='test',expires_at=end,metadata={})
+            assert await db.list_active_grace_users('g',now_iso=start)
+            await db.revoke_user_grace_state('g','u',now_iso=start)
+            assert not await db.list_active_grace_users('g',now_iso=start)
+            assert (await db.get_inactivity_user_state('g','u'))['last_reminder_at'] is None
+        finally: db.conn.close()
+    asyncio.run(run())
+
+
+def test_native_member_flow_deduplication_and_visibility():
+    async def run():
+        db = LocalExecutor(); ts = '2026-12-03T10:00:00+00:00'
+        try:
+            args = dict(guild_id='g',user_id='u',event_type_key='kick',occurred_at=ts,source='test',source_ref='same',metadata={'x':1})
+            a = await db.insert_member_flow_event(**args)
+            b = await db.insert_member_flow_event(**args)
+            assert a['id']==b['id'] and a['metadata']=={'x':1}
+            assert await db.count_member_flow_events_for_user('g','u','kick')==1
+            assert await db.hide_member_flow_events('g','u',['kick'])==1
+            assert await db.hide_member_flow_events('g','u',['kick'])==0
+            assert await db.count_member_flow_events_for_user('g','u','kick')==0
+            assert await db.count_member_flow_events_for_user('g','u','kick',visible_only=False)==1
+        finally: db.conn.close()
+    asyncio.run(run())
+
+
+def test_native_aura_policy_ledger_and_report():
+    async def run():
+        db=LocalExecutor(); start='2026-12-03T10:00:00+00:00'; end='2026-12-04T10:00:00+00:00'
+        try:
+            await db.upsert_aura_policy('g',enabled=True,exclude_bots=False,eligible_roles_json=['r'])
+            await db.upsert_aura_policy('g',min_messages=30)
+            cfg=await db.get_aura_policy('g'); assert cfg['enabled'] and not cfg['exclude_bots'] and cfg['eligible_roles_json']==['r'] and cfg['min_messages']==30
+            await db.upsert_aura_user_profile(guild_id='g',user_id='u',eligible=1,eligibility_reason='ok',role_tier='role1',last_computed_at=start)
+            await db.insert_aura_ledger_event('g','u','c',start,'positive',5,{'message_id':'1','source_event':'message'})
+            await db.insert_aura_ledger_event('g','u','c',start,'negative',-3,{})
+            await db.insert_aura_ledger_event('g','u',None,start,'guild',9,{})
+            assert await db.sum_aura_points('g','u',channel_id='c')==2
+            assert await db.sum_aura_points('g','u')==9
+            assert await db.aura_ledger_event_already_recorded(guild_id='g',user_id='u',reason_code='positive',message_id='1',source_event='message')
+            result=await db.fetch_aura_channel_ledger_report('g','c',start,end)
+            assert result['totals']=={'positive':5,'negative':-3,'users_count':1}
+            assert await db.fetch_aura_channel_top_users('g','c',start,end)==[{'user_id':'u','total':2}]
+            assert await db.fetch_aura_channel_users_with_history_before('g','c',end,['u','x'])=={'u'}
+            assert await db.has_aura_channel_history_before('g','c',end)
+            assert (await db.fetch_aura_ledger_report('g',start,end))['totals']['positive']==14
+        finally: db.conn.close()
+    asyncio.run(run())
+
+
+def test_native_trigger_milestones_and_qna_search():
+    async def run():
+        db=LocalExecutor(); start='2026-12-03T10:00:00+00:00'; end='2026-12-04T10:00:00+00:00'
+        try:
+            await db.upsert_channel('c','g','channel',1,'text',None,0,0)
+            assert await db.is_channel_enabled('c')
+            await db.set_trigger_enabled('g','c','frasi',True)
+            assert await db.get_trigger_enabled_any_channel('g','frasi')
+            await db.add_trigger_phrase('g','c','hello','CONTAINS',False,allowed_role_ids=['r','r'])
+            phrase=(await db.list_trigger_phrases('g','c'))[0]; assert phrase['allowed_role_ids']==['r']
+            await db.upsert_trigger_phrase_milestone(phrase['id'],5,'yay')
+            assert await db.delete_trigger_phrase_milestone(phrase['id'],5)
+            assert not await db.delete_trigger_phrase_milestone(phrase['id'],5)
+            await db.upsert_user('u','user',None,'User',None,False,start,True)
+            await db.insert_message('1','g','c','u',start,'hello world',None,[],[],[])
+            assert (await db.search_guild_messages(guild_id='g',query_text='hello'))[0]['message_id']=='1'
+            assert (await db.search_channel_messages('c','hello'))[0]['author_name']=='User'
+            await db.upsert_qna_session_history('g','c','u',[{'role':'user','content':'hello'}],start,end)
+            assert await db.get_qna_session_history('g','c','u',start)==[{'role':'user','content':'hello'}]
+            assert await db.get_qna_session_history('g','c','u','2026-12-05T00:00:00+00:00')==[]
+            with pytest.raises(ValueError): await db.count_table('messages; DROP TABLE users')
+        finally: db.conn.close()
+    asyncio.run(run())
+
+
+def test_native_voice_cleanup_skips_invalid_metadata_and_locks_rows():
+    class Probe(PostgresRepository):
+        def __init__(self): self.queries=[];self.in_tx=False
+        @asynccontextmanager
+        async def transaction(self):
+            self.in_tx=True
+            try: yield self
+            finally: self.in_tx=False
+        async def fetchall(self,q,params=()):
+            assert self.in_tx and 'FOR UPDATE' in q
+            self.queries.append((q,params))
+            return [{'locator':'(0,1)','meta_json':'{"source":"worker"}'},{'locator':'(0,2)','meta_json':'bad'},{'locator':'(0,3)','meta_json':'{"source":"main"}'}]
+        async def execute(self,q,params=()):
+            assert self.in_tx
+            self.queries.append((q,params));return 1
+    async def run():
+        db=Probe(); assert await db.close_open_voice_sessions(ended_ts='end',source='worker',started_before_ts='cutoff')==1
+        assert db.queries[0][1]==('cutoff',)
+        assert db.queries[1][1]==('end','(0,1)')
+        assert not db.in_tx
+    asyncio.run(run())
+
+
+def test_native_external_query_endpoints():
+    async def run():
+        db = LocalExecutor(); start='2026-12-03T10:00:00+00:00'; end='2026-12-04T10:00:00+00:00'
+        try:
+            await db.set_setting('voice_ingest.x','1'); await db.set_setting('other','2')
+            assert await db.list_settings_by_prefix('voice_ingest.')==[{'key':'voice_ingest.x','value':'1'}]
+            await db.upsert_channel('c','g','channel',1,'text',None,0,0)
+            assert await db.get_channel_enabled_value('c') == 1 and await db.get_channel_enabled_value('missing') is None
+            await db.upsert_user('u','user',None,'User',None,False,start,True)
+            await db.upsert_user('b','bot',None,'Bot',None,True,start,True)
+            await db.insert_message('1','g','c','u',start,'hello',None,[],[],[])
+            await db.insert_message('2','g','c','b',start,'bot',None,[],[],[])
+            assert await db.count_nonbot_channel_messages('c',start,end)==1
+            assert (await db.recent_barcello_activity('c',start,end))['authors']==2
+            assert len(await db.fetch_trigger_target_messages('c','u',start,end))==1
+            assert await db.fetch_trigger_target_messages('c','b',start,end)==[]
+            await db.upsert_qna_followup(anchor_message_id='1',guild_id='g',channel_id='c',user_id=None,scope='general_llm',history_json='[]',model_name=None,created_at=start,updated_at=start,expires_at=end)
+            assert (await db.fetch_qna_followup('1',start))['user_id'] is None
+            assert await db.fetch_qna_followup('1',end) is None
+            assert await db.delete_expired_qna_followups(end)==1
+            await db.add_temp_ban('g','u',end,None)
+            await db.mark_user_kicked('g','u',start)
+            assert len(await db.list_temp_ban_backfill_rows('g'))==1
+            assert len(await db.list_inactivity_backfill_rows('g'))==1
+            assert await db.list_moderation_backfill_rows(None,())==[]
+            assert await db.list_member_join_leave_events('g')==[]
+            assert await db.count_canonical_member_flow(None)==0
+            assert await db.count_open_voice_sessions()==0
+            with pytest.raises(ValueError): await db.record_summary_publication_sent('settings',1,start)
+        finally: db.conn.close()
+    asyncio.run(run())
+
+
+def test_native_query_placeholders_and_no_sqlite_specific_operations():
+    import ast
+    from pathlib import Path
+    source=Path(inspect.getsourcefile(PostgresRepository)).read_text()
+    tree=ast.parse(source)
+    for node in ast.walk(tree):
+        if not isinstance(node,ast.Call) or not isinstance(node.func,ast.Attribute) or node.func.attr not in {'execute','fetchone','fetchall'} or not node.args:
+            continue
+        sql=node.args[0]
+        if not isinstance(sql,ast.Constant) or not isinstance(sql.value,str):
+            continue
+        query=sql.value
+        assert '?' not in query
+        assert not re.search(r'\b(?:julianday|strftime|json_extract|json_valid|changes)\s*\(|INSERT OR IGNORE|PRAGMA ',query,re.I)
+        assert '%s IS NULL' not in query
+        assert 'ABS(total)' not in query
+        if len(node.args)>1 and isinstance(node.args[1],ast.Tuple) and not any(isinstance(v,ast.Starred) for v in node.args[1].elts):
+            assert len(re.findall(r'%s',query.replace('%%',''))) == len(node.args[1].elts),query

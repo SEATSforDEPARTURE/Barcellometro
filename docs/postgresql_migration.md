@@ -148,3 +148,55 @@ verify native SQL generation and schema-transaction control with fakes. This
 is not a PostgreSQL parser or a live PostgreSQL test. The delivered DDL and all
 native methods remain candidates until real integration tests run. The existing
 SQLite service and activation guard are unchanged.
+
+## BM-0011a — Native repository, part 2
+
+All 332 domain methods of the original 355-method DatabaseService are now
+implemented directly in PostgresRepository, with signature parity checked by
+an offline test. The 23 excluded methods are SQLite-specific initialization,
+schema migration, transport and lifecycle methods. PostgreSQL uses its own
+transport and frozen schema initializer. No production service is switched.
+
+The 193 additional domain methods cover moderation and member flow, Barcello,
+AURA ledger and missions, QNA, trigger rules, reporting, cache, voice cleanup,
+search and remaining configuration operations. Explicit native SQL replaces
+SQLite date functions, INSERT OR IGNORE, connection-level changes() and JSON
+extraction. Keep nullable keys and string timestamps as in schema v1. The
+feedback and nearest-message queries cast timestamps to timestamptz, so source
+value auditing is mandatory before real execution against migrated data.
+PostgreSQL's NULL ordering and numeric SUM(bigint) result are handled where
+needed to preserve existing contracts. Multi-statement ban/grace cleanup is
+transactional. Config updates for AURA, inactivity and users' DMs update only
+requested fields; AURA exclude_bots=0 and inactivity check_interval_minutes
+are now honored in the native repository. QNA expiry deletion is conditional
+on the observed expiry, and voice cleanup locks open rows before parsing legacy
+metadata, skipping malformed JSON without failing the entire cleanup.
+
+Fifteen additional native endpoints prepare the remaining external SQL calls:
+
+| Current callers | Native methods |
+| --- | --- |
+| author/footer/embed_images/discord_adapter | list_settings_by_prefix, delete_setting |
+| voice_ingest | count_open_voice_sessions, close_open_voice_sessions |
+| commands_modular/admin | get_channel_enabled_value |
+| qna_sessions_repo | delete_expired_qna_followups, upsert_qna_followup, fetch_qna_followup |
+| triggers_service | count_nonbot_channel_messages, recent_barcello_activity, fetch_trigger_target_messages |
+| greetings_backfill_service | count_canonical_member_flow, list_moderation_backfill_rows, list_member_join_leave_events, list_temp_ban_backfill_rows, list_inactivity_backfill_rows |
+| scheduled_publications | publication_candidates, compare_and_swap_publication, record_summary_publication_sent |
+
+These methods are not yet wired to callers. Next integrate the runtime via a
+backend-neutral service interface, migrate external raw SQL calls and handle
+SQLite-specific exception handling in voice/QNA/triggers. The status service
+needs a redacted PostgreSQL status instead of db_path, and startup must verify
+schema/migration readiness. Keep require_live_sqlite until real integration,
+backup/restore, source audit and cutover checks are in place. Do not mix backend
+instances, change .env or enable PostgreSQL at this stage. No runtime SQL
+translator is introduced. No production rows are transferred.
+
+Offline verification: native contract and Core tests plus selected SQLite
+regressions. Native tests use SQLite only as a test-only executor for shared SQL
+semantics and mock PostgreSQL-specific operations. A real PostgreSQL 14 server,
+Psycopg 3, and concurrent transactions are not exercised by these checks; full
+PostgreSQL integration is still a mandatory release gate. The source schema
+remains unchanged at 67 tables. Real query plans, date normalization, FK/data
+quality checks, migration verification and backups remain separate work.
