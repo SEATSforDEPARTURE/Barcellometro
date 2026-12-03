@@ -249,6 +249,7 @@ async def exercise(dsn):
         print('PASS: all five scheduler families, skipped stale slots and atomic claims', flush=True)
         await exercise_automatic_ai(repo, peer, now, recent)
         await run_functional_contracts(repo)
+        await repo.execute("INSERT INTO events(ts,event_type,channel_id,guild_id) VALUES (%s,'voice.privacy_on','2','1')", (recent,))
         # Retain an identity high-water mark beyond the largest existing id.
         discarded = await repo.fetchone("INSERT INTO events(event_type) VALUES ('fixture-discarded') RETURNING id")
         await repo.execute('DELETE FROM events WHERE id=%s', (discarded['id'],))
@@ -257,6 +258,27 @@ async def exercise(dsn):
             await repo.execute("""INSERT INTO aura_results (guild_id,user_id,channel_id,period_start,period_end,
                 karma_percent,trend_delta,points_total,metrics_json,computed_at)
                 VALUES ('1','3',NULL,%s,%s,0,0,%s,'{}',%s)""", (old,ts,points,ts))
+
+
+def performance_smoke(dsn):
+    from psycopg import connect
+    from psycopg.conninfo import conninfo_to_dict
+    from psycopg.rows import dict_row
+    from tools.maintenance.bm_postgres_performance import collect, PROBES, READ_ONLY_OPTIONS
+    cfg = conninfo_to_dict(dsn)
+    socket = Path(cfg.get('host', ''))
+    require(socket.parent.parent == Path('/tmp') and socket.parent.name.startswith('bm-pg-')
+            and socket.name == 'socket' and socket.is_dir() and cfg.get('dbname') == DB_NAME
+            and cfg.get('user') == DB_USER and cfg.get('port') == str(PORT), 'private audit endpoint')
+    with connect(dsn, connect_timeout=10, options=READ_ONLY_OPTIONS,
+                 autocommit=True, row_factory=dict_row) as conn:
+        report = collect(conn, analyze=True)
+        require(len(report['tables']) == len(TABLE_NAMES), 'audit table inventory')
+        require(set(report['probes']) == set(PROBES), 'audit probe coverage')
+        for name, result in report['probes'].items():
+            require(result.get('execution_ms') is not None, f'audit query failed: {name}')
+        require(all(row['indisvalid'] and row['indisready'] for row in report['indexes']), 'audit indexes')
+    print('PASS: read-only performance audit, eight native execution plans and redacted metrics', flush=True)
 
 
 def synthetic_state(conn):
@@ -410,6 +432,7 @@ def main():
     signal.signal(signal.SIGHUP, interrupted)
     with private_cluster(args.bin_dir) as dsn:
         asyncio.run(asyncio.wait_for(exercise(dsn), timeout=180))
+        performance_smoke(dsn)
         backup_roundtrip(dsn, args.bin_dir)
         cutover_verification_smoke(dsn, args.bin_dir)
     print('POSTGRESQL SMOKE: ALL CHECKS PASSED (synthetic isolated database)', flush=True)

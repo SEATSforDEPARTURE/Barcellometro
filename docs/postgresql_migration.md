@@ -515,3 +515,28 @@ checks against normal Discord traffic. No production migration is repeated.
 ### BM-0017 — Automatic AI replay safety
 
 The active PostgreSQL runtime consumes message campaign slots atomically before generation or sending. A failed one-shot after consumption remains disabled and must be explicitly rescheduled; it is not automatically retried after an uncertain send or failed bookkeeping. Preflight skips remain eligible for a later attempt without calling AI. Existing scheduled summary/editorial claims are retained. Automatic climate analyses reserve a durable cache key before the provider call and reuse validated classifications; a failed write retains the attempt marker and prevents re-analysis for 24 hours. Guard records store digests/markers and climate classifications, not raw prompts. The shared automatic provider guard applies only inside scheduled/automatic scopes, limits concurrency and duplicate requests and backs off on repeated provider exceptions. See `PATCH_NOTES/BM-0017.md` for precise limits and failure semantics. Manual requests retain their normal behavior. This is not a permanent per-prompt deduplicator or a monetary spending cap.
+
+### BM-0018 — Read-only performance baseline
+
+Run once on the live dedicated database as the project user, without sudo:
+
+```sh
+.venv/bin/python -m tools.maintenance.bm_postgres_performance --analyze > BM_snapshots/Barcellometro-postgres-performance.txt
+```
+
+This verifies the active cutover and receipt, then collects database/table/index
+statistics and eight representative existing SELECT plans. `--analyze` actually
+executes the SELECTs (never returns message contents or sample IDs); omit it for
+estimated plans. Each statement is bounded to 3 seconds, locks to 1 second,
+with 2 MB work_mem and no parallel query workers. Probes run sequentially in
+read-only autocommit. The seven-day window ends at a sampled recent row, not
+necessarily the wall clock. Empty tables, errors or timeouts are reported per
+probe. Aggregate counters are cumulative since reset, include audit activity,
+and may not reflect a long enough workload; no statistics are reset. The report
+omits raw predicates, credentials and row contents. No schema change, new
+scheduler, AI request or service stop is performed by the audit. Run outside
+busy periods if possible. PostgreSQL may update internal statistics/cache as
+part of ordinary reads; this is not a zero-load operation. Use actual plans and
+index sizes to select the next small set of indexes. The existing Barcello
+snapshot primary key already covers channel/window history, so do not duplicate
+it. The live measurement is manual; deploy only tests the tool on synthetic data.
