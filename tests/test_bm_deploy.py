@@ -604,3 +604,78 @@ def test_journal_uses_noninteractive_sudo(monkeypatch, capsys):
                        *[x for unit in bm.UNITS for x in ('-u', unit)],
                        '--lines=20', '--follow'], {'check': False})]
     assert 'NOPASSWD' in capsys.readouterr().out
+
+
+def _family_manifest(candidate, names, expected, helpers=()):
+    import hashlib
+    def sha(name):
+        return hashlib.sha256((candidate / name).read_bytes()).hexdigest()
+    _batch_manifest(candidate, names)
+    manifest = candidate / 'tools/maintenance/bm_batch_safe.json'
+    data = json.loads(manifest.read_text())
+    data['schema'] = 2
+    data['families'] = [{'name': 'probe', 'helpers': {name: sha(name) for name in helpers},
+                         'members': [{'file': name, 'sha256': sha(name), 'passed': count}
+                                     for name, count in zip(names, expected)]}]
+    manifest.write_text(json.dumps(data))
+
+
+def test_fixed_family_order_and_invalidation(tmp_path):
+    (tmp_path / 'tests').mkdir()
+    names = ['tests/test_b.py', 'tests/test_a.py', 'tests/test_c.py']
+    for name in names:
+        (tmp_path / name).write_text('def test_ok(): assert True\n')
+    helper = 'tests/_common.py'
+    (tmp_path / helper).write_text('# version one\n')
+    _family_manifest(tmp_path, names[:2], [1, 1], [helper])
+    opts = {'workers': 4, 'max_files': 100}
+    # Even extreme timing changes cannot mix/reorder the fixed family.
+    plan = bm.plan_batches(tmp_path, names, {names[1]: 1000}, opts)
+    assert names[:2] in plan and [names[2]] in plan
+    assert bm.eligible_families(tmp_path, names, opts) == [(names[:2], dict.fromkeys(names[:2], 1))]
+    assert sorted(n for group in plan for n in group) == sorted(names)
+    assert all(len(group) == 1 for group in bm.plan_batches(tmp_path, names, {}, {**opts, 'max_files': 1}))
+    (tmp_path / helper).write_text('# version two\n')
+    assert all(len(group) == 1 for group in bm.plan_batches(tmp_path, names, {}, opts))
+    (tmp_path / helper).write_text('# version one\n')
+    (tmp_path / names[0]).write_text('def test_changed(): pass\n')
+    assert all(len(group) == 1 for group in bm.plan_batches(tmp_path, names, {}, opts))
+
+
+def test_family_pass_count_blocks_skipped_and_missing_cases(tmp_path, monkeypatch, capsys):
+    import shlex
+    import sys
+    monkeypatch.setattr(bm, 'memory_guard', lambda: None)
+    monkeypatch.setattr(bm, 'test_memory', lambda: {'MemAvailable': 8192})
+    monkeypatch.setenv('TEST_BATCH_MAX_WORKERS', '1')
+    root = tmp_path / 'root'
+    python = root / '.venv/bin/python'
+    python.parent.mkdir(parents=True)
+    python.write_text(f'#!/bin/sh\nexec {shlex.quote(sys.executable)} "$@"\n')
+    python.chmod(0o700)
+    candidate = tmp_path / 'candidate'
+    (candidate / 'tests').mkdir(parents=True)
+    a, b = 'tests/test_a.py', 'tests/test_b.py'
+    (candidate / a).write_text('def test_a(): assert True\n')
+    (candidate / b).write_text('def test_b(): assert True\n')
+    _family_manifest(candidate, [a, b], [1, 1])
+    temporary = tmp_path / 'temporary'
+    temporary.mkdir()
+    bm.test_candidate(root, candidate, temporary)
+    report = root / 'BM_snapshots/pytest-batches-last-success.json'
+    prior = report.read_bytes()
+    assert 'FAMILY COVERAGE: 1 gruppi, 2 file' in capsys.readouterr().out
+    # Same number of collected/teardown cases, but one is skipped: must fail.
+    (candidate / b).write_text('import pytest\ndef test_b(): pytest.skip("unexpected")\n')
+    _family_manifest(candidate, [a, b], [1, 1])
+    with pytest.raises(RuntimeError, match='Suite fallita'):
+        bm.test_candidate(root, candidate, temporary)
+    assert 'COVERAGE MISMATCH' in capsys.readouterr().out
+    assert report.read_bytes() == prior
+    # A passing subset cannot satisfy the reference count either.
+    (candidate / b).write_text('def test_b(): assert True\n')
+    _family_manifest(candidate, [a, b], [1, 2])
+    with pytest.raises(RuntimeError, match='Suite fallita'):
+        bm.test_candidate(root, candidate, temporary)
+    assert 'conteggio pytest diverso dal riferimento isolato' in capsys.readouterr().out
+    assert report.read_bytes() == prior

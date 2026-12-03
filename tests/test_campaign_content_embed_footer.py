@@ -1,13 +1,11 @@
 from pathlib import Path
 from datetime import datetime
 import re
-import sys
 import types
 
-if "openai" not in sys.modules:
-    sys.modules["openai"] = types.SimpleNamespace(AsyncOpenAI=object)
-if "httpx" not in sys.modules:
-    sys.modules["httpx"] = types.SimpleNamespace()
+from tests._ai_test_dependencies import ensure_ai_test_dependencies
+
+ensure_ai_test_dependencies()
 
 from app.services.author import get_author_meta, render_author_name
 from app.services.campaign_content_formatter import (

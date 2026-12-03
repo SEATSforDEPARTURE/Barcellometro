@@ -2,14 +2,13 @@ from __future__ import annotations
 
 import asyncio
 import json
-import sys
-import types
 from types import SimpleNamespace
 
 import discord
 
-if 'app.services.ai' not in sys.modules:
-    sys.modules['app.services.ai'] = types.SimpleNamespace(AiService=object)
+from tests._ai_test_dependencies import ensure_ai_test_dependencies
+
+ensure_ai_test_dependencies()
 
 from app.services.campaign_content_formatter import build_news_embeds
 from app.services.campaign_content_service import CampaignContentService

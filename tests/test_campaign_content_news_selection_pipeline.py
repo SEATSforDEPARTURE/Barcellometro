@@ -1,16 +1,13 @@
 import asyncio
-import sys
-import types
 from unittest.mock import AsyncMock
 
 from tests._sqlite_stub import ensure_sqlite_stub
 
 ensure_sqlite_stub()
 
-if "openai" not in sys.modules:
-    sys.modules["openai"] = types.SimpleNamespace(AsyncOpenAI=object)
-if "httpx" not in sys.modules:
-    sys.modules["httpx"] = types.SimpleNamespace()
+from tests._ai_test_dependencies import ensure_ai_test_dependencies
+
+ensure_ai_test_dependencies()
 
 from app.services.campaign_content_formatter import build_news_embeds, select_final_news_slots
 from app.services.campaign_content_service import CampaignContentService

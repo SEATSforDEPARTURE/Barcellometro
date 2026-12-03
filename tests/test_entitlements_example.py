@@ -1,12 +1,7 @@
 import asyncio
 import json
-import sys
-import types
 from dataclasses import dataclass
 from pathlib import Path
-
-# app.services.database imports aiosqlite at module import time; stub is enough for these unit calls.
-sys.modules.setdefault("aiosqlite", types.SimpleNamespace())
 
 from app.services.entitlements import EntitlementsService
 

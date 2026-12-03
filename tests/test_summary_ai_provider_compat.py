@@ -1,14 +1,6 @@
 import asyncio
 import json
-import sys
-import types
 from unittest.mock import AsyncMock
-
-if "aiosqlite" not in sys.modules:
-    aiosqlite_stub = types.ModuleType("aiosqlite")
-    aiosqlite_stub.Connection = object
-    aiosqlite_stub.connect = object
-    sys.modules["aiosqlite"] = aiosqlite_stub
 
 from app.services.content_summary_service import DEFAULT_SUMMARY_CONFIG, SummaryService
 

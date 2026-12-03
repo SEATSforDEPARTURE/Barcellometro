@@ -417,32 +417,79 @@ def stop_worker(process):
     process.wait()
 
 
-def plan_batches(candidate, tests, history, opts):
-    """Use genuine multi-file pytest batches only for fingerprinted compatible tests.
-
-    New/edited tests (or a changed conftest) fall back to per-file isolation.
-    Balance the compatible pool by historical durations; reserve enough batches
-    to distribute work across workers, even for this relatively small suite.
-    """
-    safe = {}
+def read_batch_manifest(candidate):
     try:
         data = json.loads((candidate / 'tools/maintenance/bm_batch_safe.json').read_text())
-        if data['schema'] == 1 and hashlib.sha256((candidate / 'tests/conftest.py').read_bytes()).hexdigest() == data['conftest_sha256']:
-            if isinstance(data['files'], dict):
-                safe = data['files']
+        if data['schema'] in (1, 2) and hashlib.sha256((candidate / 'tests/conftest.py').read_bytes()).hexdigest() == data['conftest_sha256']:
+            return data
     except (OSError, ValueError, TypeError, KeyError):
         pass
+    return {}
+
+
+def eligible_families(candidate, tests, opts, data=None):
+    """Fixed, ordered families: never mix incompatible test doubles.
+
+    Any changed member/helper invalidates the whole family. The reference
+    pass count is an extra guard against collection loss or accidental skips.
+    """
+    data = read_batch_manifest(candidate) if data is None else data
+    if data.get('schema') != 2 or not isinstance(data.get('families'), list):
+        return []
+    remaining = set(tests) - {'tests/test_bm_deploy.py'}
+    result = []
+    for family in data['families']:
+        try:
+            members = family['members']
+            names = [entry['file'] for entry in members]
+            if not (2 <= len(names) <= opts['max_files'] and len(set(names)) == len(names) and set(names) <= remaining):
+                continue
+            if not all(type(entry['passed']) is int and entry['passed'] > 0 and
+                       hashlib.sha256((candidate / entry['file']).read_bytes()).hexdigest() == entry['sha256']
+                       for entry in members):
+                continue
+            if not all(hashlib.sha256((candidate / name).read_bytes()).hexdigest() == digest
+                       for name, digest in family['helpers'].items()):
+                continue
+        except (OSError, ValueError, TypeError, KeyError, AttributeError):
+            continue
+        remaining.difference_update(names)
+        result.append((names, {entry['file']: entry['passed'] for entry in members}))
+    return result
+
+
+def plan_batches(candidate, tests, history, opts):
+    """Balance the original compatible pool; keep additional families separate.
+
+    New/edited tests (or a changed conftest) fall back to per-file isolation.
+    Fixed families retain their declared collection/execution order.
+    """
+    data = read_batch_manifest(candidate)
+    safe = data.get('files', {})
+    if not isinstance(safe, dict):
+        safe = {}
+    families = eligible_families(candidate, tests, opts, data)
+    grouped = {name for group, _ in families for name in group}
+    # Never regroup an invalidated family in the general pool.
+    reserved = set()
+    if data.get('schema') == 2 and isinstance(data.get('families'), list):
+        for family in data['families']:
+            try:
+                reserved.update(entry['file'] for entry in family['members'])
+            except (TypeError, KeyError, AttributeError):
+                pass
     def weight(name):
         return max(0.01, history.get(name, 0.5))
     compatible, single = [], []
     for name in sorted(tests, key=lambda x: (-weight(x), x)):
-        if name != 'tests/test_bm_deploy.py' and safe.get(name) == hashlib.sha256((candidate / name).read_bytes()).hexdigest():
+        if name in grouped:
+            continue
+        if name != 'tests/test_bm_deploy.py' and name not in reserved and safe.get(name) == hashlib.sha256((candidate / name).read_bytes()).hexdigest():
             compatible.append(name)
         else:
             single.append([name])
-    groups = []
+    groups = [group for group, _ in families]
     if compatible:
-        # Same hard file cap as OM; smaller groups keep a small suite balanced.
         count = min(len(compatible), max(math.ceil(len(compatible) / opts['max_files']), opts['workers']))
         bins = [[] for _ in range(count)]
         weights = [0.0] * count
@@ -450,7 +497,7 @@ def plan_batches(candidate, tests, history, opts):
             i = min((i for i in range(count) if len(bins[i]) < opts['max_files']), key=lambda i: (weights[i], i))
             bins[i].append(name)
             weights[i] += weight(name)
-        groups = [group for group in bins if group]
+        groups.extend(group for group in bins if group)
     return sorted(single + groups, key=lambda group: (-sum(weight(n) for n in group), group[0]))
 
 
@@ -475,6 +522,7 @@ def test_candidate(root, candidate, temporary):
     # Longest known files first; unknown files still run exactly once.
     batches = plan_batches(candidate, tests, history, opts)
     pending = list(enumerate(batches, 1))
+    expected_by_group = {tuple(group): counts for group, counts in eligible_families(candidate, tests, opts)}
     runner = """import json, os, sys
 from pathlib import Path
 from collections import defaultdict
@@ -488,18 +536,21 @@ class Coverage:
         self.collected = defaultdict(set)
         self.completed = defaultdict(set)
         self.seconds = defaultdict(float)
+        self.passed = defaultdict(set)
     def pytest_collection_finish(self, session):
         for item in session.items:
             self.collected[item.nodeid.split('::', 1)[0]].add(item.nodeid)
     def pytest_runtest_logreport(self, report):
         name = report.nodeid.split('::', 1)[0]
         self.seconds[name] += report.duration
+        if report.when == 'call' and report.passed and not hasattr(report, 'wasxfail'):
+            self.passed[name].add(report.nodeid)
         if report.when == 'teardown':
             self.completed[name].add(report.nodeid)
 coverage = Coverage()
 code = pytest.main(sys.argv[1:], plugins=[coverage])
 Path(os.environ['BM_PYTEST_COVERAGE_PATH']).write_text(json.dumps({
-    name: {'collected': len(nodes), 'completed': len(nodes & coverage.completed[name]), 'seconds': coverage.seconds[name]}
+    name: {'collected': len(nodes), 'completed': len(nodes & coverage.completed[name]), 'seconds': coverage.seconds[name], 'passed': len(nodes & coverage.passed[name])}
     for name, nodes in coverage.collected.items()}))
 raise SystemExit(code)
 """
@@ -509,6 +560,8 @@ raise SystemExit(code)
     suite_start = time.monotonic()
     section("🧪 TEST")
     say(f"[batch-runner] {len(tests)} files, {len(batches)} batches (max {opts['workers']} workers; max {opts['max_files']} files/batch; RAM minima {opts['floor']} MiB)")
+    if expected_by_group:
+        say(f"[batch-runner] FAMILY COVERAGE: {len(expected_by_group)} gruppi, {sum(len(group) for group in expected_by_group)} file con conteggio di riferimento")
     try:
         while pending or active_jobs:
             info = test_memory()
@@ -539,6 +592,10 @@ raise SystemExit(code)
                         coverage = json.loads(job['coverage_path'].read_text())
                         if not all(coverage[name]['collected'] > 0 and coverage[name]['completed'] == coverage[name]['collected'] for name in group):
                             status = 'copertura pytest incompleta'
+                        expected = expected_by_group.get(tuple(group), {})
+                        if status == 'OK' and any(coverage[name]['collected'] != count or coverage[name]['passed'] != count for name, count in expected.items()):
+                            status = 'conteggio pytest diverso dal riferimento isolato'
+                            say(f'[batch-runner] COVERAGE MISMATCH: expected={expected!r}, actual={coverage!r}')
                     except (OSError, ValueError, TypeError, KeyError):
                         status = 'copertura pytest incompleta'
                 outcome = 'PASS' if status == 'OK' else 'FAIL'

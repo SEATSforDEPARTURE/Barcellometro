@@ -20,7 +20,7 @@ Le ZIP patch hanno i file relativi alla root del repository, senza cartella wrap
 - `TEST_MIN_AVAILABLE_MEMORY_MB=3072` — RAM minima prima dell'avvio dei test; `TEST_BATCH_MIN_AVAILABLE_MEMORY_MB=1536` — soglia di arresto.
 - `TEST_BATCH_PARALLEL_RESERVE_MB=1000` — margine di ammissione per ogni worker concorrente già attivo.
 - `TEST_BATCH_MAX_RSS_MB=4096` — limite RSS del gruppo di ciascun worker; `TEST_BATCH_MAX_SWAP_PERCENT=90` — limite di uso swap.
-- `TEST_BATCH_MAX_FILES=100` — limite di file per batch, come OM; impostare `1` per ripristinare l’isolamento per file. I gruppi compatibili sono bilanciati sui worker.
+- `TEST_BATCH_MAX_FILES=100` — limite di file per batch, come OM; impostare `1` per ripristinare l’isolamento per file. Il pool compatibile originario è bilanciato sui worker; le famiglie aggiuntive mantengono l’ordine dichiarato. Una famiglia più grande del limite viene eseguita per file.
 - `TEST_BATCH_TIMEOUT_SECONDS=1800` — timeout per batch, come OM; `BM_TEST_TIMEOUT_SEC` mantiene la precedenza per compatibilità. Nessun file test può essere omesso per proseguire il deploy.
 - `FOLLOW_LOGS=0 ./deploy.sh` — non seguire il journal; di default il journal delle istanze avviate viene seguito dopo il successo, fuori dal lock. Ctrl+C esce dai log senza arrestare le istanze.
 - Il numero di worker pytest non modifica le tre istanze systemd del bot. Per impostazione predefinita i servizi spenti restano spenti; usare `--start` per avviare tutti.
@@ -65,3 +65,12 @@ Per usare la nuova sequenza già nel deploy che installa BM-0006, estrarre tempo
 ## Sudo non interattivo (BM-0007)
 
 Il deploy non esegue `sudo -v`: usa `sudo -n -- /usr/bin/systemctl` per stop/start e `sudo -n -- /usr/bin/journalctl` per il follow. Richiede autorizzazioni NOPASSWD già configurate per tali comandi (almeno le azioni e le unità necessarie). Se mancano, stop/start falliscono senza chiedere una password; resta valido il recupero dei servizi precedentemente attivi. Il follow del journal è separato dall'esito del deploy. Non modifica sudoers, le unità systemd o le credenziali SSH.
+
+## Famiglie pytest e standardizzazione degli stub (BM-0008)
+
+- Il manifest v2 mantiene il pool originale con hash dei file e aggiunge famiglie ordinate, distinte per dipendenze condivise (SQLite fittizio, AI offline, helper puri, SQLite reale, campagne, comandi embed, renderer e riepiloghi). Ogni famiglia è un singolo processo pytest, non una sequenza di subprocess per file. Le famiglie non si mescolano fra loro. La priorità dei batch resta basata sulle durate storiche.
+- Gli stub SQLite duplicati dei test di moderazione, eventi membri e greetings usano ora `tests/_sqlite_stub.py`; i test AI/editoriali usano `tests/_ai_test_dependencies.py`. Rimossi stub SQLite incompleti non necessari nei test unitari con database fittizio. I test che verificano aiosqlite reale sono in una famiglia separata. Nessuna modifica al codice applicativo.
+- I membri delle famiglie e gli helper dichiarati sono vincolati tramite SHA-256. Se un file o un helper cambia, viene eseguita l'intera famiglia per file separati; una modifica al conftest disabilita tutto il raggruppamento. `TEST_BATCH_MAX_FILES=1` conserva la modalità diagnostica per file.
+- Per le nuove famiglie ogni file deve raccogliere ed eseguire con esito PASS esattamente il numero di test rilevato nell'ultimo deploy BM-0007 (commit `b7fdb33`), senza skip o xfail aggiuntivi. Un conteggio diverso produce `COVERAGE MISMATCH` e blocca il deploy; un fail di batch non viene nascosto riprovando automaticamente i singoli file. Il report dell'ultimo successo resta invariato in caso di fallimento. Il pool originario conserva il controllo di copertura precedente.
+- Lo snapshot BM-0007 contiene 113 file: con quattro worker e limite 100 il nuovo piano prevede 56 batch invece di 91 (9 famiglie aggiuntive, 44 file). Le famiglie `qualification=local` sono state eseguite localmente (50 test); `vps-pending` identifica i gruppi proposti da collaudare sul VPS con le dipendenze reali. Il normale gate completo deve passare prima del merge/push: non si assume che i gruppi non collaudati siano già certificati.
+- Il numero di worker, le soglie RAM/swap, lo stop preventivo delle istanze, il recupero dei servizi in caso di fail e la coppia ZIP/TXT sono invariati. Nessun aggiornamento automatico delle dipendenze.

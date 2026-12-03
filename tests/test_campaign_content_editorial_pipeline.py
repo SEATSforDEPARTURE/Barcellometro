@@ -2,8 +2,6 @@ import asyncio
 from datetime import datetime, timezone
 import json
 import re
-import sys
-import types
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 from unittest.mock import patch
@@ -14,10 +12,9 @@ from tests._sqlite_stub import ensure_sqlite_stub
 
 ensure_sqlite_stub()
 
-if "openai" not in sys.modules:
-    sys.modules["openai"] = types.SimpleNamespace(AsyncOpenAI=object)
-if "httpx" not in sys.modules:
-    sys.modules["httpx"] = types.SimpleNamespace()
+from tests._ai_test_dependencies import ensure_ai_test_dependencies
+
+ensure_ai_test_dependencies()
 
 from app.services.campaign_content_fetchers import dedupe_news_items
 from app.services.campaign_content_formatter import (

@@ -1,10 +1,5 @@
 from __future__ import annotations
 
-import sys
-import types
-
-if "aiosqlite" not in sys.modules:
-    sys.modules["aiosqlite"] = types.SimpleNamespace(Row=dict, Connection=object)
 
 from app.renderers.activity_dm_report_renderer import build_activity_details_txt, build_activity_dm_embeds
 from app.services.activity_insights import ActivityScore, ChannelActivityDetails, UserActivityEntry

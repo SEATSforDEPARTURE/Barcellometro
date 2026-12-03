@@ -1,12 +1,7 @@
 import asyncio
-import sys
-import types
 
 import discord
 import pytest
-
-if "aiosqlite" not in sys.modules:
-    sys.modules["aiosqlite"] = types.SimpleNamespace(Connection=object)
 
 from app.services.footer import (
     FooterService,

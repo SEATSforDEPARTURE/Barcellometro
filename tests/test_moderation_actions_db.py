@@ -1,80 +1,13 @@
 from __future__ import annotations
 
-import sqlite3
-import sys
-import types
 from datetime import datetime, timedelta, timezone
 
 import asyncio
 
 
-class _CursorWrapper:
-    def __init__(self, cursor: sqlite3.Cursor, row_factory):
-        self._cursor = cursor
-        self._row_factory = row_factory
+from tests._sqlite_stub import ensure_sqlite_stub
 
-    async def __aenter__(self):
-        return self
-
-    async def __aexit__(self, exc_type, exc, tb):
-        self._cursor.close()
-
-    async def fetchone(self):
-        row = self._cursor.fetchone()
-        if row is None:
-            return None
-        return self._row_factory(self._cursor, row) if self._row_factory else row
-
-    async def fetchall(self):
-        rows = self._cursor.fetchall()
-        if self._row_factory:
-            return [self._row_factory(self._cursor, row) for row in rows]
-        return rows
-
-
-class _ExecuteResult:
-    def __init__(self, cursor_wrapper: _CursorWrapper):
-        self._cursor_wrapper = cursor_wrapper
-
-    def __await__(self):
-        async def _coro():
-            return self._cursor_wrapper
-
-        return _coro().__await__()
-
-    async def __aenter__(self):
-        return await self._cursor_wrapper.__aenter__()
-
-    async def __aexit__(self, exc_type, exc, tb):
-        return await self._cursor_wrapper.__aexit__(exc_type, exc, tb)
-
-
-class _ConnectionWrapper:
-    def __init__(self, path: str):
-        self._conn = sqlite3.connect(path)
-        self.row_factory = None
-
-    def execute(self, query, params=()):
-        return _ExecuteResult(
-            _CursorWrapper(self._conn.execute(query, params), self.row_factory)
-        )
-
-    async def executescript(self, script):
-        self._conn.executescript(script)
-
-    async def commit(self):
-        self._conn.commit()
-
-    async def close(self):
-        self._conn.close()
-
-
-async def _connect(path: str):
-    return _ConnectionWrapper(path)
-
-
-if "aiosqlite" not in sys.modules:
-    sys.modules["aiosqlite"] = types.SimpleNamespace(connect=_connect, Row=sqlite3.Row)
+ensure_sqlite_stub()
 
 from app.services.database import DatabaseService
 
