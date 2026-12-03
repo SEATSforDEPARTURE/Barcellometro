@@ -681,7 +681,7 @@ def test_family_pass_count_blocks_skipped_and_missing_cases(tmp_path, monkeypatc
     assert report.read_bytes() == prior
 
 
-@pytest.mark.parametrize('kind', ['patch', 'remote', 'failure', 'incompatible', 'unchanged', 'push_failure', 'interrupted'])
+@pytest.mark.parametrize('kind', ['patch', 'remote', 'failure', 'incompatible', 'unchanged', 'push_failure', 'interrupted', 'helper_added', 'helper_changed'])
 def test_self_reexec_candidate_pipeline_transaction(tmp_path, monkeypatch, kind):
     """Real Git + CLI handoff, fake systemd, no production services."""
     import os
@@ -691,8 +691,10 @@ def test_self_reexec_candidate_pipeline_transaction(tmp_path, monkeypatch, kind)
     init(repo)
     source = Path(bm.__file__).resolve().parents[2]
     runner = 'tools/maintenance/bm_deploy.py'
-    (repo / runner).parent.mkdir(parents=True)
-    (repo / runner).write_bytes((source / runner).read_bytes())
+    # Reproduce the full maintenance tree used by pipeline_changed().
+    import shutil
+    shutil.copytree(source / 'tools/maintenance', repo / 'tools/maintenance',
+                    ignore=shutil.ignore_patterns('__pycache__', '*.pyc', '*.pyo'))
     (repo / 'deploy.sh').write_bytes((source / 'deploy.sh').read_bytes())
     (repo / 'deploy.sh').chmod(0o755)
     (repo / '.gitignore').write_text((repo / '.gitignore').read_text() + '.venv/\n__pycache__/\n')
@@ -759,8 +761,13 @@ esac
         hook.chmod(0o755)
     wrapper = (repo / 'deploy.sh').read_text().replace('exec python3', 'echo CANDIDATE_WRAPPER\nexec python3')
     payload = {'README.md': 'new version\n'}
-    if kind != 'unchanged':
+    if kind not in ('unchanged', 'helper_added', 'helper_changed'):
         payload.update({runner: replacement, 'deploy.sh': wrapper})
+    if kind == 'helper_added':
+        payload['tools/maintenance/new_probe.py'] = '# new maintenance helper\n'
+    if kind == 'helper_changed':
+        helper = 'tools/maintenance/bm_sqlite_inventory.py'
+        payload[helper] = (repo / helper).read_text() + '\n# updated maintenance helper\n'
     if kind == 'failure':
         payload['tests/test_smoke.py'] = 'def test_bad(): assert False\n'
     if kind == 'incompatible':
@@ -790,6 +797,10 @@ esac
         assert log.count('DEPLOY SELF-REEXEC') == 1
     if kind in ('patch', 'remote', 'failure', 'push_failure', 'interrupted'):
         assert 'CANDIDATE_WRAPPER' in log and 'CANDIDATE RUNNER: lock held' in log
+    if kind in ('helper_added', 'helper_changed'):
+        assert 'Pipeline candidata caricata (self-reexec 1/1)' in log
+        helper = 'new_probe.py' if kind == 'helper_added' else 'bm_sqlite_inventory.py'
+        assert 'Pipeline aggiornata: tools/maintenance/' + helper in log
     if initially_active:
         assert result.returncode == 1, result.stdout + result.stderr
         assert bm.git(repo, 'rev-parse', 'HEAD').strip() == base

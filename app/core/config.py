@@ -2,9 +2,11 @@ from __future__ import annotations
 
 import logging
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from dotenv import load_dotenv
+
+from app.core.database_config import DatabaseConfig
 
 logger = logging.getLogger(__name__)
 
@@ -28,6 +30,7 @@ class AppConfig:
     name_policy_text_show_names_always: bool
     name_policy_voice_show_names_for_chat_messages: bool
     name_policy_voice_show_names_for_voice_transcripts_when_green_only: bool
+    database: DatabaseConfig = field(default_factory=DatabaseConfig)
 
 
 def load_config() -> AppConfig:
@@ -45,6 +48,8 @@ def load_config() -> AppConfig:
     log_level = os.getenv("LOG_LEVEL", "INFO")
     openai_api_key = os.getenv("OPENAI_API_KEY", "").strip()
     instance_mode = os.getenv("INSTANCE_MODE", "main").strip()
+    database = DatabaseConfig.from_env(instance_mode=instance_mode)
+    database.require_live_sqlite()
     plugin_allowlist = os.getenv("PLUGIN_ALLOWLIST", "").strip()
     riassunto_max_minutes = int(os.getenv("RIASSUNTO_MAX_MINUTES", "60"))
     riassunto_max_hours = int(os.getenv("RIASSUNTO_MAX_HOURS", "24"))
@@ -67,6 +72,7 @@ def load_config() -> AppConfig:
         discord_token=token,
         guild_id=guild_id,
         db_path=db_path,
+        database=database,
         default_retention_days=retention,
         ignore_bots=ignore_bots,
         log_level=log_level,

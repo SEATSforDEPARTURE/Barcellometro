@@ -1,0 +1,3 @@
+# Optional in BM-0010. Do not install automatically during SQLite deploys.
+psycopg[binary]>=3.2,<4
+psycopg-pool>=3.2,<4
