@@ -72,3 +72,30 @@ def is_integrity_error(exc: BaseException) -> bool:
     return (getattr(exc, 'sqlstate', None) == '23505'
             and getattr(getattr(exc, 'diag', None), 'constraint_name', None)
             in {'uniq_active_voice_session_per_channel', 'voice_sessions_voice_session_id_key'})
+
+
+async def verify_dashboard_database() -> None:
+    """Independent, read-only production identity probe; never initialize schema.
+
+    Reuse the production cutover guard and a short-lived connection instead of
+    starting a bot repository pool for an occasional diagnostic.
+    """
+    from psycopg import AsyncConnection
+    from psycopg.rows import dict_row
+    from app.services.postgres_schema_v1 import TABLE_NAMES
+
+    config = DatabaseConfig.from_env()
+    state = require_live_backend(config)
+    async with await AsyncConnection.connect(
+        config.postgres_dsn,
+        connect_timeout=3,
+        options='-c default_transaction_read_only=on -c statement_timeout=3000 -c lock_timeout=1000',
+        application_name='barcellometro-dashboard', row_factory=dict_row,
+    ) as conn:
+        row = await (await conn.execute("SELECT current_database() AS name, current_user AS role, current_setting('server_version_num') AS version")).fetchone()
+        if not row or row['name'] != DATABASE or row['role'] != ROLE or int(row['version']) < 140000:
+            raise RuntimeError('Unexpected PostgreSQL database, role or server version')
+        rows = await (await conn.execute("SELECT tablename FROM pg_catalog.pg_tables WHERE schemaname = 'public'")).fetchall()
+        if {r['tablename'] for r in rows} != set(TABLE_NAMES):
+            raise RuntimeError('Unexpected public table inventory in PostgreSQL production')
+        validate_receipt(await (await conn.execute(RECEIPT_QUERY)).fetchall(), state)

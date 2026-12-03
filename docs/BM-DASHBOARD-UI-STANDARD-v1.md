@@ -1,0 +1,13 @@
+# BM Dashboard UI Standard v1 — fondazione
+
+Derivato dagli standard OM Settings v1 e OM Rule Card v1.4 dello snapshot 20261203-150623. Questo documento è il contratto da rispettare nelle prossime patch; non afferma che tutti i componenti siano già implementati.
+
+- Shell condivisa: sidebar, navigazione con icone SVG, titolo e contenuto. Nessuna pagina può creare una propria sidebar; modalità compatta e layout responsive.
+- Theme tokens unici: colori storici, 20 Spectrum, varianti dark/light. Le superfici utilizzano variabili condivise, non colori specifici della singola pagina. Contrasto testo/focus verificabile. Estendere i token per nuove superfici, senza duplicare stili.
+- Settings shell: `bm-settings-page`, `bm-settings-layout`, `bm-settings-main`, `bm-inspector`. Due colonne 50/50 desktop, una su schermi stretti. Sinistra: soli campi modificabili e gruppi globali verticali; destra: inspector sticky, salvataggio, riepilogo live. Nessun dato sensibile nell'inspector.
+- Global card `bm-settings-group`: header separato, body con padding simmetrico, distanza tra card 12 px. Griglie 3/2/1 dentro il gruppo; no griglie orizzontali tra gruppi. Nessun bordo addossato ad altri elementi. `field`: gap `.28rem`, controlli ordinari 44 px e radius condiviso. Hint senza margine extra; label leggibile; switch booleani con focus e semantica accessibile.
+- Rule Card `bm-rule-card`: radius 16 px (nested 14, section 12), campi 32 px e stesso gap `.28rem`, grid gap 8 px, switch header 36x20 e campo 38x20, thumb 14 px centrato. Header con titolo/stato/switch e disclosure; toolbar sotto header con frecce a sinistra solo se l'ordine è significativo e azioni Test/Duplica/Elimina a destra solo se supportate. Create bar sopra lista, niente form vuoto permanente. Card chiuse all'apertura; dopo il salvataggio mantenere lo stato. Sezioni canoniche: GENERALE, EVENTO / MATCH, PERMESSI, PUNTI / ECONOMIA, COOLDOWN / LIMITI, sezioni specifiche, TEST / DEBUG, solo se pertinenti. Permessi Discord reali: non importare ruoli TikTok. La regola salva il vero campo enabled, non switch decorativi.
+- Tabelle: contenitore condiviso responsive, stati loading/empty/error espliciti, filtri e paginazione lato server quando collegata a DB, nessun accesso massivo. Evitare duplicazione di stili per dominio.
+- API e UI: ogni azione visibile deve avere operazione implementata; conferma azioni distruttive; nessuna scrittura prima della validazione e dell'autorizzazione server-side; nessun invio simulato di slash command.
+
+BM-0025 implementa shell, tema/palette, SettingCell di base, inspector, tabella semplice, dialogo e primitive CSS rule card. I componenti e i test di conformità completi saranno estesi insieme ai primi editor reali.
