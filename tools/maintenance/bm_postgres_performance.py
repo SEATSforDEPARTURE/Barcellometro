@@ -34,7 +34,7 @@ PROBES = {
         WHERE guild_id = %s AND ts >= %s AND ts <= %s ORDER BY ts ASC NULLS FIRST'''),
     'barcello_history': ('barcello_snapshots', '''SELECT window_end_ts, score FROM barcello_snapshots
         WHERE guild_id = %s AND channel_id = %s AND window_minutes = %s AND window_end_ts < %s
-        ORDER BY window_end_ts DESC NULLS LAST LIMIT %s'''),
+        ORDER BY window_end_ts DESC NULLS FIRST LIMIT %s'''),
     'aura_covering_window': ('aura_results', '''SELECT * FROM aura_results
         WHERE guild_id = %s AND user_id = %s AND period_start <= %s AND period_end >= %s
         AND channel_id IS NOT DISTINCT FROM %s ORDER BY computed_at DESC NULLS LAST LIMIT 1'''),

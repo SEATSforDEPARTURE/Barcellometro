@@ -2362,7 +2362,7 @@ class PostgresRepository(PostgresDatabase):
             """
             SELECT * FROM barcello_snapshots
             WHERE guild_id = %s AND channel_id = %s AND window_minutes = %s AND window_end_ts < %s
-            ORDER BY window_end_ts DESC NULLS LAST
+            ORDER BY window_end_ts DESC NULLS FIRST
             LIMIT 1
             """,
             (guild_id, channel_id, window_minutes, window_end_ts),
@@ -2382,7 +2382,7 @@ class PostgresRepository(PostgresDatabase):
             SELECT window_end_ts, score
             FROM barcello_snapshots
             WHERE guild_id = %s AND channel_id = %s AND window_minutes = %s AND window_end_ts < %s
-            ORDER BY window_end_ts DESC NULLS LAST
+            ORDER BY window_end_ts DESC NULLS FIRST
             LIMIT %s
             """,
             (guild_id, channel_id, window_minutes, window_end_ts, int(max(1, limit))),

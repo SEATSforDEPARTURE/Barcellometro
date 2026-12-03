@@ -281,6 +281,25 @@ def performance_smoke(dsn):
     print('PASS: read-only performance audit, eight native execution plans and redacted metrics', flush=True)
 
 
+def index_installation_smoke(dsn):
+    from psycopg import connect
+    from psycopg.conninfo import conninfo_to_dict
+    from psycopg.rows import dict_row
+    from tools.maintenance.bm_postgres_indexes import INDEXES, OPTIONS, install, inspect_index
+    cfg = conninfo_to_dict(dsn)
+    socket = Path(cfg.get('host', ''))
+    require(socket.parent.parent == Path('/tmp') and socket.parent.name.startswith('bm-pg-')
+            and socket.name == 'socket' and socket.is_dir() and cfg.get('dbname') == DB_NAME
+            and cfg.get('user') == DB_USER and cfg.get('port') == str(PORT), 'private index endpoint')
+    with connect(dsn, connect_timeout=10, options=OPTIONS,
+                 autocommit=True, row_factory=dict_row) as conn:
+        install(conn, expected_identity=(DB_NAME, DB_USER))
+        install(conn, expected_identity=(DB_NAME, DB_USER))
+        with conn.cursor() as cur:
+            require(all(inspect_index(cur, spec) == 'valid' for spec in INDEXES), 'five valid additive indexes')
+    print('PASS: five online indexes, native catalog verification and idempotent installation', flush=True)
+
+
 def synthetic_state(conn):
     """Complete row/constraint/index/identity comparison for small fixtures."""
     from psycopg import sql
@@ -432,6 +451,7 @@ def main():
     signal.signal(signal.SIGHUP, interrupted)
     with private_cluster(args.bin_dir) as dsn:
         asyncio.run(asyncio.wait_for(exercise(dsn), timeout=180))
+        index_installation_smoke(dsn)
         performance_smoke(dsn)
         backup_roundtrip(dsn, args.bin_dir)
         cutover_verification_smoke(dsn, args.bin_dir)

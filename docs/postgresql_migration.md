@@ -540,3 +540,48 @@ part of ordinary reads; this is not a zero-load operation. Use actual plans and
 index sizes to select the next small set of indexes. The existing Barcello
 snapshot primary key already covers channel/window history, so do not duplicate
 it. The live measurement is manual; deploy only tests the tool on synthetic data.
+
+### BM-0019 — Targeted online indexes
+
+The production baseline from 2026-12-03 showed two full scans of `events`,
+filtering about 203,000 rows each; `aura_events_ledger` scanned the older
+(guild,user,time) index for a guild-wide time range. Add five nonunique B-tree
+indexes for events by channel/time and channel/type/time, messages by
+channel/time and guild/author/time, and AURA ledger by guild/time. Existing
+indexes are retained. The Barcello history queries now use descending NULLS
+FIRST, matching a backward scan of the existing primary key; the filtered
+window_end_ts cannot be NULL, so the results do not change. No new Barcello or
+AURA result index is justified by this single baseline.
+
+Install the code through the ordinary deploy. Then explicitly install indexes
+as the normal project user while the bot is running (prefer a quiet period):
+
+```sh
+.venv/bin/python -m tools.maintenance.bm_postgres_indexes --apply
+```
+
+The command verifies all instance configurations, active cutover receipt,
+DB/role, shared deploy lock and a local disk reserve. Each index is built
+concurrently with bounded statement/lock times and low maintenance memory.
+The operation does not edit the database server settings or table contents.
+It is idempotent and does not silently accept same-name invalid or unrelated
+indexes. If interrupted, inspect the performance audit; retry the command to
+continue. Only if a matching invalid index remains, run the same command with
+`--repair-invalid` to drop and rebuild that specific invalid index. A different
+index definition always blocks installation. Builds may add load and wait for
+transactions; successful earlier builds are retained on later failure. The
+frozen migration schema is deliberately unchanged; the command may be rerun
+after restoring a backup taken before BM-0019. The next normal dump will include
+these indexes. No recurring maintenance job is added.
+
+Repeat the baseline after installation:
+
+```sh
+.venv/bin/python -m tools.maintenance.bm_postgres_performance --analyze \
+  > BM_snapshots/Barcellometro-postgres-performance-after-BM-0019.txt
+```
+
+Compare actual plans, rows filtered and blocks as well as timings; cache warmth,
+sampled rows and ongoing traffic can differ. The native release gate installs
+and verifies all five indexes twice in its isolated test database and includes
+them in the dump/restore comparison. It does not install indexes in production.
