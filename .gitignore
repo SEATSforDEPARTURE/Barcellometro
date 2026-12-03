@@ -75,3 +75,7 @@ docker-compose.override.yml
 *.pgdump
 *.pgpass
 .pgpass
+
+# Private database cutover receipt state (included only in FULL)
+/.bm-database-state.json
+/.bm-cutover-*.tmp

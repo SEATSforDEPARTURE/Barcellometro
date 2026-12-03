@@ -1,7 +1,7 @@
 """Backend selection and runtime boundary for the staged PostgreSQL migration.
 
-The bot's configuration gate is deliberately retained. Tools can instantiate
-an explicit repository for isolated tests; production cannot opt in yet.
+Production requires a completed migration receipt and active local state.
+Tools can instantiate an explicit repository for isolated tests.
 """
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ import sqlite3
 from typing import Any
 
 from app.core.database_config import DatabaseConfig
+from app.core.database_cutover import (require_live_backend, validate_receipt, RECEIPT_QUERY, DATABASE, ROLE)
 from app.services.postgres_repository import PostgresRepository
 
 
@@ -25,7 +26,7 @@ def create_repository(config: DatabaseConfig, *, sqlite_path: str | None = None)
 
 def create_live_repository(config: DatabaseConfig, *, sqlite_path: str | None = None):
     # Keep a second gate for programmatic callers of create_bot, not just env.
-    config.require_live_sqlite()
+    require_live_backend(config)
     return create_repository(config, sqlite_path=sqlite_path)
 
 
@@ -43,13 +44,22 @@ async def verify_postgres_schema(database: PostgresRepository, *, expected_datab
     missing = sorted(set(TABLE_NAMES) - {r['tablename'] for r in rows})
     if missing:
         raise RuntimeError('PostgreSQL schema incomplete: ' + ', '.join(missing))
+    if expected_database == DATABASE and {r['tablename'] for r in rows} != set(TABLE_NAMES):
+        raise RuntimeError('Unexpected public table inventory in PostgreSQL production')
 
 
 async def initialize_runtime_database(database: Any) -> None:
     if is_postgres(database):
-        # Even with a complete schema, production is not authorized by this
-        # release. The migration/cutover stage must provide an explicit gate.
-        raise RuntimeError('PostgreSQL runtime is not enabled yet; no SQLite fallback')
+        state = require_live_backend(database._config)
+        await verify_postgres_schema(database, expected_database=DATABASE)
+        row = await database.fetchone("SELECT current_user AS role")
+        if not row or row['role'] != ROLE:
+            raise RuntimeError('Unexpected PostgreSQL production role')
+        try:
+            validate_receipt(await database.fetchall(RECEIPT_QUERY), state)
+        except Exception:
+            raise RuntimeError('PostgreSQL migration receipt not verified; no SQLite fallback') from None
+        return
     await database.initialize_schema()
 
 

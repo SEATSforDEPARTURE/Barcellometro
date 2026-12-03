@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from dotenv import load_dotenv
 
 from app.core.database_config import DatabaseConfig
+from app.core.database_cutover import require_live_backend
 
 logger = logging.getLogger(__name__)
 
@@ -49,7 +50,7 @@ def load_config() -> AppConfig:
     openai_api_key = os.getenv("OPENAI_API_KEY", "").strip()
     instance_mode = os.getenv("INSTANCE_MODE", "main").strip()
     database = DatabaseConfig.from_env(instance_mode=instance_mode)
-    database.require_live_sqlite()
+    require_live_backend(database)
     plugin_allowlist = os.getenv("PLUGIN_ALLOWLIST", "").strip()
     riassunto_max_minutes = int(os.getenv("RIASSUNTO_MAX_MINUTES", "60"))
     riassunto_max_hours = int(os.getenv("RIASSUNTO_MAX_HOURS", "24"))

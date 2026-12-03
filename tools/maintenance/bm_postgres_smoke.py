@@ -20,6 +20,7 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 
 from app.core.database_config import DatabaseConfig
+from app.core.database_cutover import RECEIPT_DDL, RECEIPT_QUERY, validate_receipt
 from app.services.database_runtime import create_repository, is_integrity_error, verify_postgres_schema
 from app.services.postgres_schema_v1 import initialize_empty_schema, TABLE_NAMES, IDENTITY_TABLES
 from tools.maintenance import bm_deploy as backup
@@ -238,6 +239,8 @@ def synthetic_state(conn):
         state['constraints'] = cur.fetchall()
         cur.execute("SELECT tablename,indexname,indexdef FROM pg_indexes WHERE schemaname='public' ORDER BY tablename,indexname")
         state['indexes'] = cur.fetchall()
+        cur.execute('SELECT row_to_json(t)::text FROM bm_control.migration_receipt t')
+        state['migration_receipt'] = cur.fetchall()
     return state
 
 
@@ -252,6 +255,19 @@ def backup_roundtrip(dsn, bin_dir):
             and cfg.get('user')==DB_USER and cfg.get('port')==str(PORT), 'private restore endpoint')
     source = backup.PgTarget(str(socket), PORT, DB_NAME, DB_USER)
     restored = backup.PgTarget(str(socket), PORT, 'barcellometro_test_restore', DB_USER)
+    # Create a synthetic activation receipt in the private source before the
+    # dump; verify both data and metadata survive restore.
+    receipt_state = {'id': 'a' * 32}
+    from psycopg.rows import dict_row
+    with connect(dsn, connect_timeout=10) as conn:
+        with conn.cursor(row_factory=dict_row) as cur:
+            for statement in RECEIPT_DDL:
+                cur.execute(statement)
+            cur.execute('''INSERT INTO bm_control.migration_receipt
+                (id,schema_version,source_sha256,table_count,row_count,identity_count)
+                VALUES (%s,1,%s,67,0,11)''', (receipt_state['id'], 'b' * 64))
+            cur.execute(RECEIPT_QUERY)
+            validate_receipt(cur.fetchall(), receipt_state)
     with tempfile.TemporaryDirectory(prefix='roundtrip-', dir=socket.parent) as tmp:
         directory = Path(tmp)
         dump = directory / 'fixture.dump'
@@ -270,6 +286,56 @@ def backup_roundtrip(dsn, bin_dir):
                 for name in before:
                     require(before[name]==after[name], f'restore mismatch: {name}')
         print('PASS: pg_dump / pg_restore, all 67 tables, data, constraints, indexes and 11 identity states', flush=True)
+        print('PASS: cutover receipt preserved in PostgreSQL backup and restore', flush=True)
+
+
+def cutover_verification_smoke(dsn, bin_dir):
+    """Real COPY and final read-only verification in a third private database."""
+    from contextlib import closing
+    import json
+    import sqlite3
+    from psycopg import connect
+    from psycopg.conninfo import conninfo_to_dict, make_conninfo
+    from tools.maintenance import bm_postgres_cutover as cutover
+    from tools.maintenance import bm_postgres_migrate as migration
+    migration.verify_private_endpoint(dsn)
+    cfg = conninfo_to_dict(dsn)
+    socket = Path(cfg['host'])
+    name = 'barcellometro_test_cutover'
+    admin = backup.PgTarget(str(socket), PORT, 'postgres', DB_USER)
+    with tempfile.TemporaryDirectory(prefix='cutover-fixture-', dir=socket.parent) as tmp:
+        directory = Path(tmp)
+        snapshot = directory / 'fixture.sqlite'
+        contract = json.loads(migration.CONTRACT.read_text(encoding='utf-8'))
+        with closing(sqlite3.connect(snapshot)) as db:
+            for table in TABLE_NAMES:
+                db.execute(contract['tables'][table]['ddl'])
+            for _, _, _, ddl in contract['objects']:
+                db.execute(ddl)
+            db.execute("INSERT INTO settings (key,value) VALUES ('fixture','test')")
+            db.execute('INSERT INTO events(id) VALUES (10)')
+            db.execute('DELETE FROM events')
+            db.execute('INSERT INTO events(id) VALUES (2)')
+            db.commit()
+        inventory = migration.inventory(snapshot)
+        migration.verify_inventory(inventory, contract)
+        with backup.pg_tool_environment(admin, directory) as env:
+            backup.pg_tool(bin_dir,'createdb',['--no-password','--maintenance-db=postgres',name],env,30)
+        target_dsn = make_conninfo(dsn, dbname=name)
+        with closing(sqlite3.connect(snapshot.as_uri()+'?mode=ro', uri=True)) as source:
+            with connect(target_dsn,connect_timeout=10) as target:
+                result = migration.copy_and_verify(source,target,contract,inventory['sequences'],
+                                                   expected_identity=(name,DB_USER))
+                sha = backup.file_sha256(snapshot)
+                state = {'id':'c'*32}
+                cutover.create_receipt(target,state,result,sha)
+        with connect(target_dsn,connect_timeout=10) as target:
+            with target.cursor() as cur:
+                cur.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY')
+            verified = cutover.verify_receipt(target,state)
+            require(verified['source_sha256']==sha and verified['row_count']==2, 'cutover receipt contents')
+            cutover.verify_final_contents(snapshot,target,{'result':result})
+        print('PASS: isolated cutover COPY, committed receipt and final read-only verification',flush=True)
 
 
 def main():
@@ -294,6 +360,7 @@ def main():
     with private_cluster(args.bin_dir) as dsn:
         asyncio.run(asyncio.wait_for(exercise(dsn), timeout=180))
         backup_roundtrip(dsn, args.bin_dir)
+        cutover_verification_smoke(dsn, args.bin_dir)
     print('POSTGRESQL SMOKE: ALL CHECKS PASSED (synthetic isolated database)', flush=True)
 
 

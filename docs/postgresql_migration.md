@@ -400,3 +400,101 @@ and does not write a production migration receipt. BM-0014 must implement the
 coordinated final transfer with the services stopped, retain an independent
 backup, verify a migration receipt and schema version, and provide production
 backup/restore and rollback rules. Do not start PostgreSQL runtime yet.
+
+## BM-0014 — Controlled production cutover
+
+**Do not run prepare until the candidate deploy and its real PostgreSQL gate
+have passed.** Deploy with `FOLLOW_LOGS=0 BM_POSTGRES_TEST_GATE=1 ./deploy.sh --start`.
+The real gate now includes a synthetic COPY and final read-only verification in
+an additional private database, plus receipt preservation during dump/restore.
+It does not use either production database.
+
+Provision a fresh dedicated database on the existing PostgreSQL 14 cluster.
+As the normal project user, open `sudo -u postgres psql -X -P pager=off -v ON_ERROR_STOP=1 -d postgres`.
+Run these commands interactively; choose a strong unique password at the hidden
+password prompt. Never paste passwords or production backups into support chats.
+Do not drop or reuse existing roles/databases if creation fails.
+
+```sql
+CREATE ROLE barcellometro_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+\password barcellometro_app
+CREATE DATABASE barcellometro OWNER barcellometro_app TEMPLATE template0 ENCODING 'UTF8' LC_COLLATE 'C' LC_CTYPE 'C';
+REVOKE ALL ON DATABASE barcellometro FROM PUBLIC;
+\connect barcellometro
+REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+GRANT USAGE, CREATE ON SCHEMA public TO barcellometro_app;
+\q
+```
+
+From `~/Barcellometro2`, run as the project user:
+
+```sh
+.venv/bin/python -m tools.maintenance.bm_postgres_cutover prepare
+```
+
+Enter the same password at the hidden prompt. Only Barcellometro's three
+services are stopped, and the legacy service must already be inactive. This
+operation uses the deploy lock, checks the empty target, reserves a write lock
+on the stopped SQLite source, creates a final consistent copy, runs COPY with
+integrity checks and sequence restoration, and writes a migration receipt in
+`bm_control` in the same PostgreSQL transaction. It retains an independent
+SQLite backup, PostgreSQL dump and original instance files in a private
+`BM_snapshots/cutover-<id>/` directory. It updates only the two database settings
+in each of the three instance env files. The private root state file fences
+both database backends until activation. No Discord login, scheduler execution,
+AI requests, or Overlay Manager change is performed by the tool. A failure
+leaves the fence and backups in place, rather than automatically restarting.
+
+After `POSTGRESQL CUTOVER PREPARED`, inspect the result. The following command
+rechecks backup digests, config files, the source file signature, the committed
+receipt, and all 67 tables and 11 sequences again in a read-only transaction:
+
+```sh
+.venv/bin/python -m tools.maintenance.bm_postgres_cutover activate
+```
+
+Only after `POSTGRESQL CUTOVER ACTIVE`:
+
+```sh
+sudo -n systemctl start barcellometro@main.service barcellometro@worker1.service barcellometro@worker2.service
+systemctl is-active barcellometro@main.service barcellometro@worker1.service barcellometro@worker2.service
+```
+
+Startup now requires the local active state, matching dedicated DSN, expected
+PostgreSQL database/role, table inventory and committed receipt. SQLite is
+blocked after authorization. Do not remove the state file to force a fallback.
+If startup fails, keep all three instances stopped and diagnose PostgreSQL;
+new writes may have occurred. Before `activate` only, explicit `abort` restores
+the original three env files, removes the fence, and leaves services stopped:
+
+```sh
+.venv/bin/python -m tools.maintenance.bm_postgres_cutover abort
+```
+
+After a successful pre-activation abort, the operator may explicitly start
+SQLite again. Neither abort nor prepare drops or overwrites a nonempty target.
+A retry after COPY committed requires inspecting the dedicated database and
+provisioning a fresh empty target; never automatically drop data. If activation
+has already authorized PostgreSQL, rollback to the old SQLite file requires a
+separate reconciliation/migration of new PostgreSQL writes.
+
+After activation and healthy startup, run a new private FULL snapshot:
+
+```sh
+FOLLOW_LOGS=0 ./deploy.sh --snapshot full
+.venv/bin/python -m tools.maintenance.bm_postgres_cutover daily-backup
+```
+
+The latter is an independent online dump with three retained generations in
+`BM_snapshots/postgres_daily`. It shares the deploy lock, checks the live
+receipt, and prunes older verified generations only after success. No timer is
+installed automatically. To automate it, schedule this command daily as the
+project user (e.g. cron with absolute working directory and venv), retain output
+privately and monitor failures. Do not upload FULL, cutover directories, daily
+dumps, the private state file or env files. FULL includes the active state and
+instance configuration, while CODE explicitly excludes these private files.
+
+For disaster recovery, restore a verified custom-format dump to an empty,
+separately provisioned target with the dedicated owner, retaining the local
+active state/config from the matching FULL. Rehearse restore on an isolated
+cluster before changing production. Do not restore over a running database.

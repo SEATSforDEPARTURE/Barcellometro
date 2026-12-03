@@ -118,7 +118,7 @@ def test_native_repository_contract_and_dependencies():
             assert n.attr in methods or n.attr in {'execute','fetchone','fetchall','transaction'}, n.attr
     assert 'self._conn' not in source and 'lastrowid' not in source
     assert 'julianday(' not in source and 'INSERT OR IGNORE' not in source
-    assert 'require_live_sqlite' in Path('app/core/config.py').read_text()
+    assert 'require_live_backend' in Path('app/core/config.py').read_text()
 
 
 def test_native_ingestion_inactivity_and_atomic_counters():

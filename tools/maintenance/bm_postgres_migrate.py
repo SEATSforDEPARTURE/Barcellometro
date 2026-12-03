@@ -200,12 +200,14 @@ def safe_error(exc, phase):
     return MigrationError(f'{phase}: {type(exc).__name__}{suffix} (private details omitted)')
 
 
-def copy_and_verify(source, target, contract, sequences, *, guard=lambda: None):
+def copy_and_verify(source, target, contract, sequences, *, guard=lambda: None, expected_identity=(smoke.DB_NAME, smoke.DB_USER)):
     """Both connections are owned by the caller; target is one transaction.
 
     All identifiers come from the frozen source contract, verified before use.
     No conflict-ignore, deduplication, casts, default filling, or row rewriting.
     """
+    require(expected_identity in {(smoke.DB_NAME, smoke.DB_USER), ('barcellometro_test_cutover', smoke.DB_USER),
+                                  ('barcellometro', 'barcellometro_app')}, 'Unsupported migration target identity')
     summaries = {}
     identities = {}
     phase = 'target preflight'
@@ -213,8 +215,10 @@ def copy_and_verify(source, target, contract, sequences, *, guard=lambda: None):
         with target.cursor() as cur:
             cur.execute("SELECT current_database(), current_user, current_setting('server_version_num')")
             name, user, version = cur.fetchone()
-            require(name == smoke.DB_NAME and user == smoke.DB_USER and int(version) >= 140000,
-                    'Private target identity mismatch')
+            require((name, user) == expected_identity and int(version) >= 140000,
+                    'Migration target identity mismatch')
+            cur.execute("SET LOCAL lock_timeout TO '5s'")
+            cur.execute("SET LOCAL statement_timeout TO '30min'")
             cur.execute('SELECT pg_advisory_xact_lock(68130711001)')
             cur.execute("""SELECT COUNT(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
                            WHERE n.nspname='public' AND c.relkind IN ('r','p','v','m','S','f')""")

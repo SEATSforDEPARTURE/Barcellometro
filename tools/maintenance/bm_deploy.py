@@ -65,6 +65,8 @@ def code_allowed(name):
     if any(part in EXCLUDED for part in p.parts):
         return False
     n = p.name.lower()
+    if n == ".bm-database-state.json" or n.startswith(".bm-cutover-"):
+        return False
     if n == ".env.example" or (n.startswith("example.") and n.endswith(".env")):
         return True
     if n == ".env" or n.startswith(".env.") or n.endswith((".env", ".pem", ".key", ".crt", ".p12", ".pfx", ".sqlite", ".sqlite3", ".db", ".wal", ".shm", ".dump", ".pgdump", ".pgpass", *SIDECARS)):
@@ -355,6 +357,30 @@ def postgres_backup_target(root):
     if any(t != targets[0] for t in targets[1:]):
         raise ValueError("Connessioni PostgreSQL diverse tra le istanze: backup bloccato")
     return targets[0]
+
+
+def check_cutover_for_deploy(root):
+    """Do not deploy or snapshot over a partially switched production DB."""
+    state_path = root / ".bm-database-state.json"
+    target = postgres_backup_target(root)
+    if state_path.is_symlink():
+        raise RuntimeError("Stato cutover non valido")
+    if not state_path.exists():
+        if target is not None:
+            raise RuntimeError("PostgreSQL senza ricevuta cutover: deploy bloccato")
+        return
+    info = state_path.stat()
+    if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077 or info.st_size > 8192:
+        raise RuntimeError("Stato cutover non valido")
+    state = json.loads(state_path.read_text())
+    if (not isinstance(state, dict) or state.get("version") != 1
+            or not re.fullmatch(r"[0-9a-f]{32}", str(state.get("id", "")))
+            or state.get("phase") != "postgresql" or target is None):
+        raise RuntimeError("Cutover database non concluso: deploy/snapshot bloccato")
+    for name in ("main", "worker1", "worker2"):
+        dsn = pg_config_values(root / f"{name}.env").get("BM_POSTGRES_DSN", "")
+        if hashlib.sha256(dsn.encode()).hexdigest() != state.get("dsn_sha256"):
+            raise RuntimeError("Configurazioni database diverse dalla ricevuta cutover")
 
 
 @contextlib.contextmanager
@@ -1312,6 +1338,7 @@ def main():
                 say(f"Project: {root}")
                 say(f"Service: {', '.join(UNITS)}")
                 say(f"Branch: {branch} | HEAD: {git(root, 'rev-parse', '--short', 'HEAD').strip()}")
+                check_cutover_for_deploy(root)
                 if args.snapshot:
                     if git(root, "status", "--porcelain").strip():
                         raise RuntimeError("Working tree non pulita: snapshot bloccato")
