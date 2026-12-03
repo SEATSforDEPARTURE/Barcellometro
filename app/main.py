@@ -62,12 +62,6 @@ def main() -> None:
                 await greetings_backfill.load_settings()
             retention.start()
             backfill.start()
-            if daily_resoconto:
-                daily_resoconto.start()
-            if daily_activity_report:
-                daily_activity_report.start()
-            if trigger_engine:
-                trigger_engine.start(bot)
             calibration = registry.get("barcello_calibration") if registry.has("barcello_calibration") else None
             if calibration:
                 async def _calibration_loop() -> None:

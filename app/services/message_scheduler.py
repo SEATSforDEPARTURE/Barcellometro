@@ -227,14 +227,16 @@ class MessageSchedulerService:
             await asyncio.sleep(30)
 
     async def run_once(self) -> None:
+        from app.services.scheduled_publications import skip_expired
         now = datetime.now(timezone.utc)
+        await skip_expired(self._database, now, tables=("message_campaigns",))
         guilds = await self._database.list_campaign_guilds()
         for guild_id in guilds:
             await self._process_guild(guild_id, now)
         due = await self._database.due_message_campaigns(now.isoformat())
         for campaign in due:
             if str(campaign.get("type")) != "CUSTOM":
-                await self._process_campaign(campaign, now)
+                await self._process_current_campaign(campaign)
         if self._campaign_content_service is not None:
             await self._campaign_content_service.process_due_services(now)
         self._metrics["last_tick_ts"] = now.isoformat()
@@ -247,8 +249,19 @@ class MessageSchedulerService:
         selected = select_round_robin_campaign(campaigns, last_campaign_id, now)
         if selected is None:
             return
-        await self._process_campaign(selected, now)
+        await self._process_current_campaign(selected)
         await self._database.set_rotation_state(guild_id, int(selected["id"]))
+
+    async def _process_current_campaign(self, campaign: dict[str, object]) -> None:
+        from app.services.scheduled_publications import LATE_SECONDS, advance
+        now = datetime.now(timezone.utc)
+        due = _parse_iso(campaign.get("next_run_at"))
+        if due is None or due > now:
+            return
+        if due <= now - timedelta(seconds=LATE_SECONDS):
+            await advance(self._database, "message_campaigns", campaign, now, reason="SKIP_EXPIRED")
+            return
+        await self._process_campaign(campaign, now)
 
     async def _process_campaign(self, campaign: dict[str, object], now: datetime) -> None:
         guild_id = str(campaign["guild_id"])

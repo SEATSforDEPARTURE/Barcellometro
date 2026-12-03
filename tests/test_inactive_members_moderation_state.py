@@ -1187,3 +1187,24 @@ def test_recovery_does_not_disable_valid_kick_and_blocks_mid_action_activity(tmp
         finally:
             await db.close()
     asyncio.run(run())
+
+
+def test_old_manual_grace_does_not_ban_after_restart_but_due_unban_still_runs() -> None:
+    async def _run() -> None:
+        sys.modules['discord'].Object = lambda id: SimpleNamespace(id=id)
+        guild = SimpleNamespace(id=1, unban=AsyncMock(), ban=AsyncMock())
+        database = SimpleNamespace(
+            list_due_temp_unbans=AsyncMock(return_value=[{'guild_id':'1','user_id':'43'}]),
+            list_due_manual_grace=AsyncMock(return_value=[{'id':'g1','guild_id':'1','user_id':'42',
+                'expires_at':(datetime.now(timezone.utc)-timedelta(days=90)).isoformat()}]),
+            get_setting=AsyncMock(return_value='7200'),
+            log_moderation_action=AsyncMock(), add_temp_ban=AsyncMock(), clear_user_ban_state=AsyncMock(),
+        )
+        service = InactiveMembersModerationService(database, SimpleNamespace(get_guild=lambda guild_id: guild), member_flow_notifications=None)
+        await service._run_due_unbans()
+        guild.unban.assert_awaited_once()
+        database.clear_user_ban_state.assert_awaited_once()
+        guild.ban.assert_not_awaited()
+        database.add_temp_ban.assert_not_awaited()
+        assert database.log_moderation_action.await_args.kwargs['action_type'] == 'ungrace'
+    asyncio.run(_run())

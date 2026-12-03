@@ -141,6 +141,7 @@ class TriggerEngineService:
         self._barcello_schedule_task: asyncio.Task[None] | None = None
         self._startup_cleanup_task: asyncio.Task[None] | None = None
         self._barcello_eval_tasks: dict[str, asyncio.Task[None]] = {}
+        self._insights_started_at = datetime.now(timezone.utc)
         self._barcello_moods_missing_warned = False
         self._barcello_trigger_cfg: dict[str, Any] | None = None
         self._barcello_trigger_cfg_mtime: float | None = None
@@ -157,6 +158,7 @@ class TriggerEngineService:
     def start(self, bot: discord.Client) -> None:
         self._bot = bot
         if self._task is None:
+            self._insights_started_at = datetime.now(timezone.utc)
             self._task = asyncio.create_task(self._insights_loop())
         if self._recovery_task is None:
             self._recovery_task = asyncio.create_task(self._barcello_recovery_loop())
@@ -191,7 +193,7 @@ class TriggerEngineService:
             logger.warning("qna_followup_startup_cleanup_skipped reason=database_locked")
 
     async def on_event(self, envelope: EventEnvelope) -> None:
-        if envelope.event_type != "message.create":
+        if envelope.meta.get("backfill") or envelope.event_type != "message.create":
             return
         if not envelope.guild_id or not envelope.channel_id or not envelope.content:
             return
@@ -1318,9 +1320,12 @@ class TriggerEngineService:
 
     async def _run_due_barcello_schedules(self) -> None:
         now = datetime.now(timezone.utc)
+        from app.services.scheduled_publications import claim, skip_expired
+        await skip_expired(self._database, now, tables=("trigger_barcello_schedules",))
         due_rows = await self._database.list_due_trigger_barcello_schedules(now.isoformat())
         for row in due_rows:
-            await self._publish_barcello_scheduled_update(dict(row), now=now)
+            if await claim(self._database, "trigger_barcello_schedules", row):
+                await self._publish_barcello_scheduled_update(dict(row), now=datetime.now(timezone.utc))
 
     async def _publish_barcello_scheduled_update(self, schedule: dict[str, Any], *, now: datetime | None = None) -> bool:
         if self._bot is None:
@@ -2669,19 +2674,27 @@ class TriggerEngineService:
         now = datetime.now(timezone.utc)
         config = await self._community_insights.get_config(await self._database.get_setting("community_insights.config"))
         interval_minutes = max(10, int(config.get("interval_minutes") or 180))
+        if now - self._insights_started_at < timedelta(minutes=interval_minutes):
+            return
         min_reuse_ts = (now - timedelta(days=7)).isoformat()
         for row in rows:
             guild_id = str(row["guild_id"])
             channel_id = str(row["channel_id"])
             state = await self._database.get_trigger_state(guild_id, channel_id, "insights")
-            last_post_at = state.get("last_post_at")
+            last_post_at = state.get("last_attempt_at") or state.get("last_post_at")
             if last_post_at:
                 try:
                     if now - datetime.fromisoformat(str(last_post_at)) < timedelta(minutes=interval_minutes):
                         continue
                 except ValueError:
                     pass
+            # Reserve an attempt even when AI finds nothing or sending fails.
+            await self._database.set_trigger_state(guild_id, channel_id, "insights", {**state, "last_attempt_at": now.isoformat()})
             messages = await self._database.list_recent_messages_for_hobbies(guild_id, channel_id, limit=60)
+            since = max(min_reuse_ts, self._insights_started_at.isoformat(), str(state.get("last_attempt_at") or ""))
+            messages = [m for m in messages if str(m.get("ts") or "") >= since]
+            if not messages:
+                continue
             heuristics = self._community_insights.extract_hobbies_from_messages(messages)
             ai_extracted = await self._community_insights.extract_hobbies_ai(messages)
             for entry in [*heuristics, *ai_extracted]:
@@ -2696,7 +2709,7 @@ class TriggerEngineService:
                         source_created_at=str(entry.get("source_created_at") or now.isoformat()),
                     )
             candidate = await self._database.get_next_hobby(guild_id, channel_id, min_reuse_ts)
-            if not candidate:
+            if not candidate or str(candidate.get("source_created_at") or "") < min_reuse_ts:
                 continue
             jump_url = f"https://discord.com/channels/{guild_id}/{candidate['source_channel_id']}/{candidate['source_message_id']}"
             dt = self._format_italian_datetime(str(candidate.get("source_created_at") or now.isoformat()))
@@ -2719,7 +2732,7 @@ class TriggerEngineService:
                     footer_service=self._footer,
                 )
                 await channel.send(embed=embed)
-                await self._database.set_trigger_state(guild_id, channel_id, "insights", {"last_post_at": now.isoformat()})
+                await self._database.set_trigger_state(guild_id, channel_id, "insights", {"last_post_at": now.isoformat(), "last_attempt_at": now.isoformat()})
                 await self._database.mark_hobby_used(
                     guild_id,
                     str(candidate.get("user_id") or ""),

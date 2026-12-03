@@ -160,6 +160,8 @@ class ChannelSummaryService:
         await self._run_scheduled_channel_summaries()
 
     async def _run_scheduled_channel_summaries(self) -> None:
+        from app.services.scheduled_publications import claim, record_summary_sent, skip_expired
+        await skip_expired(self._database, tables=("channel_summary_schedule",))
         now_utc = datetime.now(timezone.utc)
         now_local = now_utc.astimezone(ROME_TZ)
         for guild in self._bot.guilds:
@@ -173,6 +175,8 @@ class ChannelSummaryService:
                     if not enabled:
                         logger.debug("channel_summary skip schedule=%s channel=%s reason=auto_off", schedule_id, channel_id)
                         continue
+                    if not await claim(self._database, "channel_summary_schedule", schedule):
+                        continue
                     window = self._resolve_window_from_schedule(schedule, now_local=now_local)
                     sent = await self.generate_and_send_for_channel(
                         str(guild.id),
@@ -182,7 +186,7 @@ class ChannelSummaryService:
                         embed_section=str(schedule.get("embed_section") or "").strip().lower() or None,
                     )
                     if sent:
-                        await self._database.mark_channel_summary_schedule_sent(schedule_id)
+                        await record_summary_sent(self._database, "channel_summary_schedule", schedule_id)
                         logger.info("channel_summary sent ok guild=%s channel=%s schedule_id=%s", guild.id, channel_id, schedule_id)
                 except Exception:
                     logger.exception("channel_summary scheduled run failed guild=%s channel=%s schedule_id=%s", guild.id, channel_id, schedule_id)

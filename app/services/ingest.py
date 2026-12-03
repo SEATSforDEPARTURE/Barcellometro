@@ -44,7 +44,8 @@ class IngestService:
     async def emit(self, envelope: EventEnvelope) -> None:
         try:
             await self._store_event(envelope)
-            await self._notify_consumers(envelope)
+            if not envelope.meta.get("backfill"):
+                await self._notify_consumers(envelope)
             self._metrics["processed"] += 1
             self._metrics["last_event_ts"] = envelope.ts
         except Exception:  # noqa: BLE001 - log and continue

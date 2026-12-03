@@ -191,8 +191,12 @@ class CampaignContentService:
         self._registered = True
 
     async def process_due_services(self, now: datetime) -> None:
+        from app.services.scheduled_publications import claim, skip_expired
+        await skip_expired(self._database, now, tables=("campaign_content_configs",))
         rows = await self._database.due_campaign_content_configs(now.isoformat())
         for config in rows:
+            if not await claim(self._database, "campaign_content_configs", config):
+                continue
             service_type = str(config.get("service_type") or "").upper()
             if service_type == "NEWS":
                 await self.execute_news_service(config)

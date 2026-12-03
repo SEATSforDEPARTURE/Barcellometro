@@ -281,38 +281,30 @@ class DailyActivityReportService:
         await self._run_server_summary_schedules_once()
 
     async def _run_server_summary_schedules_once(self) -> None:
-        now_iso = datetime.now(timezone.utc).isoformat()
+        from app.services.scheduled_publications import claim, record_summary_sent, skip_expired, summary_window
+        now = datetime.now(timezone.utc)
+        await skip_expired(self._database, now, tables=("server_summary_schedule",))
         for guild in self._bot.guilds:
             guild_id = str(guild.id)
-            enabled = await self._database.get_server_summary_auto_enabled(guild_id)
-            if not enabled:
+            if not await self._database.get_server_summary_auto_enabled(guild_id):
                 continue
             target_channel_id = await self._database.get_server_summary_target_channel(guild_id)
             if not target_channel_id:
                 continue
-            rows = await self._database.list_due_server_summary_schedules(guild_id, now_iso)
+            rows = await self._database.list_due_server_summary_schedules(guild_id, now.isoformat())
             for row in rows:
-                start_ts = str(row["start_ts"] or "")
-                end_ts = str(row["end_ts"] or "")
-                try:
-                    start_dt = datetime.fromisoformat(start_ts.replace("Z", "+00:00")).astimezone(ROME_TZ)
-                    end_dt = datetime.fromisoformat(end_ts.replace("Z", "+00:00")).astimezone(ROME_TZ)
-                except Exception:
+                if not await claim(self._database, "server_summary_schedule", row):
                     continue
-                schedule_type = str(row["schedule_type"] or "oggi")
-                requested_quantity = None
-                requested_unit = None
-                if schedule_type == "ultimi":
-                    requested_quantity, requested_unit = infer_rolling_window_request(start_dt, end_dt)
-                window = ReportWindow(
-                    start_dt=start_dt,
-                    end_dt=end_dt,
-                    period_label=schedule_type,
-                    requested_quantity=requested_quantity,
-                    requested_unit=requested_unit,
-                )
-                await self._send_daily_report(guild_id=guild_id, mod_channel_id=target_channel_id, window=window)
-                await self._database.mark_server_summary_schedule_sent(int(row["id"]))
+                try:
+                    start_dt, end_dt, schedule_type = summary_window(dict(row), datetime.now(timezone.utc))
+                    quantity, unit = infer_rolling_window_request(start_dt, end_dt) if schedule_type == "ultimi" else (None, None)
+                    window = ReportWindow(start_dt=start_dt, end_dt=end_dt, period_label=schedule_type,
+                                          requested_quantity=quantity, requested_unit=unit)
+                    sent = await self._send_daily_report(guild_id=guild_id, mod_channel_id=target_channel_id, window=window)
+                    if sent:
+                        await record_summary_sent(self._database, "server_summary_schedule", int(row["id"]))
+                except Exception:
+                    logger.exception("server_summary scheduled run failed id=%s", row["id"])
 
     async def send_now(self, *, guild_id: str, mod_channel_id: str) -> None:
         logger.info("daily_activity_report: manual send guild=%s channel=%s", guild_id, mod_channel_id)
@@ -383,13 +375,13 @@ class DailyActivityReportService:
                 continue
         return total
 
-    async def _send_daily_report(self, *, guild_id: str, mod_channel_id: str, window: ReportWindow | None) -> None:
+    async def _send_daily_report(self, *, guild_id: str, mod_channel_id: str, window: ReportWindow | None) -> bool:
         if not mod_channel_id:
-            return
+            return False
         guild = self._bot.get_guild(int(guild_id))
         channel = self._bot.get_channel(int(mod_channel_id))
         if guild is None or not isinstance(channel, discord.abc.Messageable):
-            return
+            return False
 
         now_local = datetime.now(ROME_TZ)
         if window is None:
@@ -724,7 +716,7 @@ class DailyActivityReportService:
                 logger.exception("daily_activity_report: inactive moderation post-processing failed guild=%s", guild_id)
 
         if not report_embeds:
-            return
+            return False
         attach_author_meta_to_all(
             report_embeds,
             service_name="daily_resoconto",
@@ -751,3 +743,4 @@ class DailyActivityReportService:
             metadata={"has_activity": bool(activity_txt_payload), "has_inactive": bool(inactive_txt_payload)},
             current_index=0,
         )
+        return True

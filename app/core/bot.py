@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import logging
 
 import discord
@@ -278,7 +279,21 @@ def create_bot(config: AppConfig) -> tuple[commands.Bot, ServiceRegistry]:
         status_service.register_component("plugins", plugin_loader)
 
     if instance_mode == "main" and message_scheduler is not None:
+        publication_start_lock = asyncio.Lock()
+        publications_initialized = False
+
         async def handle_ready() -> None:
+            from app.services.scheduled_publications import skip_expired
+            nonlocal publications_initialized
+            async with publication_start_lock:
+                if not publications_initialized:
+                    skipped = await skip_expired(database_service, startup=True)
+                    logger.info("publication startup reconciliation complete: skipped=%s", skipped)
+                    publications_initialized = True
+            if daily_resoconto is not None:
+                daily_resoconto.start()
+            if trigger_engine is not None:
+                trigger_engine.start(bot)
             if campaign_content_service is not None:
                 campaign_content_service.register_views()
             message_scheduler.start()

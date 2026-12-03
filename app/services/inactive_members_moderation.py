@@ -220,9 +220,11 @@ class InactiveMembersModerationService:
         self._auto_running_guild_ids: set[str] = set()
         self._auto_last_run_at: dict[str, datetime] = {}
         self._auto_last_interval_minutes: int | None = None
+        self._manual_grace_started_at: datetime | None = None
 
     def start(self) -> None:
         if self._unban_task is None:
+            self._manual_grace_started_at = datetime.now(timezone.utc)
             self._unban_task = asyncio.create_task(self._unban_loop())
         if self._auto_inactivity_task is None:
             self._auto_inactivity_task = asyncio.create_task(self._auto_inactivity_loop())
@@ -455,6 +457,14 @@ class InactiveMembersModerationService:
                 reason="Manual grace period expired",
                 metadata={"source": "users_grace_auto_expiry"},
             )
+            # Expired manual grace must not cause a retroactive punitive ban
+            # after a prolonged outage. The ungrace audit above closes the slot.
+            from app.services.scheduled_publications import LATE_SECONDS
+            expiry = self._parse_last_message_dt(dict(row).get("expires_at"))
+            cutoff = max(now - timedelta(seconds=LATE_SECONDS), self._manual_grace_started_at or now - timedelta(seconds=LATE_SECONDS))
+            if expiry is not None and expiry <= cutoff:
+                logger.warning("manual grace expired offline: tempban skipped guild=%s user=%s", guild_id, user_id)
+                continue
             duration_seconds = await self._manual_grace_tempban_seconds(guild_id)
             if duration_seconds <= 0:
                 continue
