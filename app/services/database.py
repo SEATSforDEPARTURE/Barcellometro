@@ -207,6 +207,25 @@ class DatabaseService:
             CREATE INDEX IF NOT EXISTS idx_messages_ts
             ON messages (ts);
 
+            -- Minimal historical evidence used only by inactivity moderation.
+            CREATE TABLE IF NOT EXISTS inactivity_activity_history (
+                message_id TEXT PRIMARY KEY,
+                guild_id TEXT NOT NULL,
+                channel_id TEXT NOT NULL,
+                author_id TEXT NOT NULL,
+                ts TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_inactivity_activity_history_guild_ts
+            ON inactivity_activity_history (guild_id, ts);
+
+            CREATE TABLE IF NOT EXISTS inactivity_activity_checkpoints (
+                guild_id TEXT NOT NULL,
+                channel_id TEXT NOT NULL,
+                start_ts TEXT NOT NULL,
+                end_ts TEXT NOT NULL,
+                PRIMARY KEY (guild_id, channel_id)
+            );
+
             CREATE TABLE IF NOT EXISTS reactions (
                 message_id TEXT,
                 user_id TEXT,
@@ -3964,6 +3983,7 @@ class DatabaseService:
 
     async def mark_message_deleted(self, message_id: str) -> None:
         await self.execute("UPDATE messages SET is_deleted = 1 WHERE message_id = ?", (message_id,))
+        await self.execute("DELETE FROM inactivity_activity_history WHERE message_id = ?", (message_id,))
 
     async def insert_reaction(self, message_id: str, user_id: str, emoji: str, ts: str) -> None:
         await self.execute(
@@ -6411,22 +6431,90 @@ class DatabaseService:
                 continue
         return result
 
+    async def record_inactivity_history(self, rows: list[tuple[str, str, str, str, str]]) -> None:
+        """Persist metadata, not content; insert-only and safe to replay.
+
+        Use at most 100 records per SQL statement (500 bind parameters), so
+        SQLite versions with the original 999-parameter limit also work.
+        """
+        for start in range(0, len(rows), 100):
+            batch = rows[start:start + 100]
+            placeholders = ",".join("(?,?,?,?,?)" for _ in batch)
+            await self.execute(
+                "INSERT INTO inactivity_activity_history (message_id,guild_id,channel_id,author_id,ts) "
+                f"VALUES {placeholders} ON CONFLICT(message_id) DO NOTHING",
+                tuple(value for row in batch for value in row),
+            )
+
+    async def has_inactivity_activity_after(self, guild_id: str, user_id: str, since_ts: str) -> bool:
+        row = await self.fetchone(
+            "SELECT 1 FROM messages WHERE guild_id = ? AND author_id = ? AND ts >= ? "
+            "AND COALESCE(is_deleted, 0) = 0 LIMIT 1",
+            (guild_id, user_id, since_ts),
+        )
+        return row is not None
+
+    async def fetch_inactivity_checkpoints(self, guild_id: str) -> list[aiosqlite.Row]:
+        return await self.fetchall(
+            "SELECT channel_id, start_ts, end_ts FROM inactivity_activity_checkpoints WHERE guild_id = ?",
+            (guild_id,),
+        )
+
+    async def save_inactivity_checkpoint(self, guild_id: str, channel_id: str, start_ts: str, end_ts: str) -> None:
+        await self.execute(
+            "INSERT INTO inactivity_activity_checkpoints (guild_id, channel_id, start_ts, end_ts) "
+            "VALUES (?, ?, ?, ?) ON CONFLICT(guild_id, channel_id) DO UPDATE SET "
+            "start_ts = excluded.start_ts, end_ts = excluded.end_ts",
+            (guild_id, channel_id, start_ts, end_ts),
+        )
+
+    async def remove_inactivity_checkpoint(self, guild_id: str, channel_id: str) -> None:
+        await self.execute(
+            "DELETE FROM inactivity_activity_checkpoints WHERE guild_id = ? AND channel_id = ?",
+            (guild_id, channel_id),
+        )
+
+    async def prune_inactivity_history(self, guild_id: str, cutoff_ts: str) -> None:
+        # Narrow the coverage claim *before* pruning. A crash between these
+        # commits can leave extra metadata, never a falsely complete window.
+        await self.execute(
+            "UPDATE inactivity_activity_checkpoints SET start_ts = ? WHERE guild_id = ? AND start_ts < ?",
+            (cutoff_ts, guild_id, cutoff_ts),
+        )
+        await self.execute(
+            "DELETE FROM inactivity_activity_history WHERE guild_id = ? AND ts < ?",
+            (guild_id, cutoff_ts),
+        )
+
     async def fetch_last_message_info_by_user_guild(self, guild_id: str) -> dict[int, dict[str, str]]:
         rows = await self.fetchall(
             """
-            SELECT m.author_id, m.ts AS last_ts, m.channel_id AS last_channel_id, m.message_id AS last_message_id
-            FROM messages AS m
-            INNER JOIN (
-                SELECT author_id, MAX(ts) AS last_ts
-                FROM messages
+            WITH live_latest AS (
+                SELECT author_id, MAX(ts) AS last_ts FROM messages
                 WHERE guild_id = ? AND COALESCE(is_deleted, 0) = 0
                 GROUP BY author_id
-            ) AS latest
-              ON latest.author_id = m.author_id AND latest.last_ts = m.ts
-            WHERE m.guild_id = ? AND COALESCE(m.is_deleted, 0) = 0
-            ORDER BY m.author_id ASC, m.message_id DESC
+            ), recovered_latest AS (
+                SELECT r.author_id, MAX(r.ts) AS last_ts
+                FROM inactivity_activity_history AS r
+                WHERE r.guild_id = ? AND NOT EXISTS (
+                    SELECT 1 FROM messages AS m WHERE m.message_id = r.message_id
+                )
+                GROUP BY r.author_id
+            ), candidates AS (
+                SELECT m.author_id, m.ts AS last_ts, m.channel_id AS last_channel_id, m.message_id AS last_message_id
+                FROM messages AS m JOIN live_latest AS l ON l.author_id = m.author_id AND l.last_ts = m.ts
+                WHERE m.guild_id = ? AND COALESCE(m.is_deleted, 0) = 0
+                UNION ALL
+                SELECT r.author_id, r.ts, r.channel_id, r.message_id
+                FROM inactivity_activity_history AS r JOIN recovered_latest AS l ON l.author_id = r.author_id AND l.last_ts = r.ts
+                WHERE r.guild_id = ? AND NOT EXISTS (
+                    SELECT 1 FROM messages AS m WHERE m.message_id = r.message_id
+                )
+            )
+            SELECT author_id, last_ts, last_channel_id, last_message_id FROM candidates
+            ORDER BY author_id, last_ts DESC, last_message_id DESC
             """,
-            (guild_id, guild_id),
+            (guild_id, guild_id, guild_id, guild_id),
         )
         result: dict[int, dict[str, str]] = {}
         for row in rows:
@@ -6454,12 +6542,20 @@ class DatabaseService:
     async def fetch_message_counts_by_user_since(self, guild_id: str, since_ts: str) -> dict[int, int]:
         rows = await self.fetchall(
             """
-            SELECT author_id, COUNT(*) AS cnt
-            FROM messages
-            WHERE guild_id = ? AND ts >= ? AND COALESCE(is_deleted, 0) = 0
-            GROUP BY author_id
+            WITH counts AS (
+                SELECT author_id, COUNT(*) AS cnt FROM messages
+                WHERE guild_id = ? AND ts >= ? AND COALESCE(is_deleted, 0) = 0
+                GROUP BY author_id
+                UNION ALL
+                SELECT r.author_id, COUNT(*) FROM inactivity_activity_history AS r
+                WHERE r.guild_id = ? AND r.ts >= ? AND NOT EXISTS (
+                    SELECT 1 FROM messages AS m WHERE m.message_id = r.message_id
+                )
+                GROUP BY r.author_id
+            )
+            SELECT author_id, SUM(cnt) AS cnt FROM counts GROUP BY author_id
             """,
-            (guild_id, since_ts),
+            (guild_id, since_ts, guild_id, since_ts),
         )
         result: dict[int, int] = {}
         for row in rows:

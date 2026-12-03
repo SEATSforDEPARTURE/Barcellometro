@@ -19,6 +19,7 @@ from app.services.footer import attach_footer_meta, attach_footer_meta_to_all
 from app.services.greetings_copy_service import get_greetings_title_parts
 from app.services.dm_template_placeholders import render_dm_template
 from app.services.inactivity_dm_templates import build_inactivity_dm_template_payload
+from app.services.inactivity_activity_recovery import ActivityRecoveryPending, InactivityActivityRecovery, VerifiedActivity
 from app.services.users_moderation_dms import UsersModerationDmService
 from app.shared.discord.dm_embed_builder import build_standard_dm_embed
 from app.shared.discord.embed_body import (
@@ -207,10 +208,12 @@ class GraceExpiredActionsView(discord.ui.View):
 
 
 class InactiveMembersModerationService:
-    def __init__(self, database: DatabaseService, bot: discord.Client, *, member_flow_notifications: Any | None = None) -> None:
+    def __init__(self, database: DatabaseService, bot: discord.Client, *, member_flow_notifications: Any | None = None,
+                 activity_recovery: InactivityActivityRecovery | None = None) -> None:
         self._database = database
         self._bot = bot
         self._member_flow_notifications = member_flow_notifications
+        self._activity_recovery = activity_recovery
         self._users_dm_service = UsersModerationDmService(database, bot)
         self._unban_task: asyncio.Task[None] | None = None
         self._auto_inactivity_task: asyncio.Task[None] | None = None
@@ -295,6 +298,56 @@ class InactiveMembersModerationService:
             elif status in {"disabled", "auto_disabled"}:
                 logger.debug("inactive moderation auto enforcement skipped guild=%s reason=%s", guild_id, status)
 
+    async def _ensure_activity_ready(self, guild_id: str, cfg: dict[str, Any] | None = None) -> bool:
+        # The production MAIN always injects the reconciliation service. The
+        # optional seam is retained for isolated legacy service unit tests.
+        if self._activity_recovery is None:
+            return True
+        try:
+            if cfg is None:
+                cfg = await self._get_config(guild_id)
+            if not cfg:
+                return False
+            policies = [cfg["default_policy"]]
+            policies.extend(self._parse_policy_json(row["policy_json"])
+                            for row in await self._database.list_inactivity_role_policies(guild_id))
+            if int(cfg.get("role_regress_enabled", 0) or 0) > 0:
+                policies.extend(await self._list_role_regress_policies(guild_id))
+            days = max(max(int(p.get("inactive_days", 30)), int(p.get("window_days", 30))) for p in policies)
+            days = max(days, int(cfg.get("grace_days_after_reminder", 7) or 0))
+            return await self._activity_recovery.ensure(guild_id, days)
+        except Exception:
+            logger.exception("inactive activity recovery policy check failed guild=%s; moderation blocked", guild_id)
+            return False
+
+    def _activity_token(self, guild_id: str) -> VerifiedActivity | None:
+        return self._activity_recovery.token(guild_id) if self._activity_recovery else None
+
+    def _activity_current(self, guild_id: str, token: VerifiedActivity | None = None) -> bool:
+        return self._activity_recovery is None or self._activity_recovery.is_current(guild_id, token)
+
+    async def _activity_allows_action(self, guild_id: str, user_id: int, token: VerifiedActivity | None = None) -> bool:
+        return self._activity_recovery is None or await self._activity_recovery.allows_action(guild_id, user_id, token)
+
+    @staticmethod
+    def _grace_history_verified(reminder_at: datetime, token: VerifiedActivity | None) -> bool:
+        # A reminder older than the verified history cannot establish that the
+        # member never returned after that reminder. Start a fresh grace instead.
+        return token is None or reminder_at >= token.end - timedelta(days=token.days)
+
+    @staticmethod
+    def _recovery_blocked_stats() -> dict[str, Any]:
+        return {"status": "activity_recovery_pending", "kick_ok": 0, "kick_fail": 0,
+                "ban_ok": 0, "ban_fail": 0, "dm_ok": 0, "dm_fail": 0, "dm_skipped": 0,
+                "notify_ok": 0, "errors": ["Storico attività non verificato: moderazione sospesa."]}
+
+    def _recovery_pending_embed(self) -> discord.Embed:
+        embed = discord.Embed(title=build_server_summary_title("INATTIVI CHECK"), color=0xFAA61A)
+        safe_set_description(embed, format_standard_description(
+            "Storico attività in recupero o non verificabile. Nessuna nuova azione per inattività può essere eseguita.", italic=True))
+        attach_footer_meta(embed, service_name="inactivity_moderation", used_local_processing=True)
+        return embed
+
     async def run_auto_inactivity_enforcement(self, guild_id: str, *, ignore_cooldown: bool = False) -> dict[str, Any]:
         if guild_id in self._auto_running_guild_ids:
             return {"status": "already_running", "guild_id": guild_id}
@@ -307,16 +360,26 @@ class InactiveMembersModerationService:
             cfg = await self._get_config(guild_id)
             if not cfg or not bool(cfg.get("enabled")):
                 return {"status": "disabled", "guild_id": guild_id}
+            # Reconcile also when auto actions are off, so manual reports are
+            # based on current history. Never consume the cooldown on failure.
+            if not await self._ensure_activity_ready(guild_id, cfg):
+                return {"status": "activity_recovery_pending", "guild_id": guild_id}
             if not bool(cfg.get("auto_enabled")):
                 return {"status": "auto_disabled", "guild_id": guild_id}
             grace_enabled = int(cfg.get("grace_days_after_reminder", 7) or 0) > 0
             tempban_enabled = int(cfg.get("ban_days", 7) or 0) > 0
             if grace_enabled:
                 kick_stats = await self.execute_kick_pipeline(guild_id, require_grace=True)
+                if kick_stats.get("status") == "activity_recovery_pending":
+                    return {"status": "activity_recovery_pending", "guild_id": guild_id, "kick_stats": kick_stats}
                 reminder_stats = await self.execute_reminders(guild_id)
             else:
                 kick_stats = await self.execute_kick_pipeline(guild_id, require_grace=False)
                 reminder_stats = {"dm_ok": 0, "dm_fail": 0, "dm_skipped": 0, "errors": []}
+            if (kick_stats.get("status") == "activity_recovery_pending"
+                    or reminder_stats.get("status") == "activity_recovery_pending"):
+                return {"status": "activity_recovery_pending", "guild_id": guild_id,
+                        "kick_stats": kick_stats, "reminder_stats": reminder_stats}
             self._auto_last_run_at[guild_id] = now
             return {
                 "status": "executed",
@@ -563,8 +626,10 @@ class InactiveMembersModerationService:
         return self._is_inactive(days_inactive=days, count_in_window=count, policy=policy), days, count
 
     async def apply_role_regress(
-        self, guild: discord.Guild, member: discord.Member, policy: dict[str, Any], cfg: dict[str, Any], *, days_inactive: int, message_count: int
+        self, guild: discord.Guild, member: discord.Member, policy: dict[str, Any], cfg: dict[str, Any], *, days_inactive: int, message_count: int, activity_token: VerifiedActivity | None = None
     ) -> tuple[bool, str | None, int, int]:
+        if not await self._activity_allows_action(str(guild.id), member.id, activity_token):
+            return False, "activity_recovery_pending_or_recent_activity", 0, 0
         from_role = guild.get_role(int(policy["role_to_regress"]))
         to_role = guild.get_role(int(policy["role_after_regress"]))
         if from_role is None or to_role is None:
@@ -740,12 +805,19 @@ class InactiveMembersModerationService:
         policies = await self._list_role_regress_policies(guild_id)
         if not policies or int(cfg.get("role_regress_enabled", 0) or 0) <= 0:
             return {"applied": 0, "failed": 0, "skipped": 0, "dm_ok": 0, "dm_fail": 0, "processed_user_ids": set()}
+        if not await self._ensure_activity_ready(guild_id, cfg):
+            return {"applied": 0, "failed": 0, "skipped": 0, "dm_ok": 0, "dm_fail": 0,
+                    "processed_user_ids": set(), "status": "activity_recovery_pending"}
+        activity_token = self._activity_token(guild_id)
         now = datetime.now(timezone.utc)
         last_map = await self._database.fetch_last_message_info_by_user_guild(guild_id)
         count_cache: dict[int, dict[int, int]] = {}
         processed_user_ids: set[int] = set()
         stats = {"applied": 0, "failed": 0, "skipped": 0, "dm_ok": 0, "dm_fail": 0, "processed_user_ids": processed_user_ids}
         for member in guild.members:
+            if not self._activity_current(guild_id, activity_token):
+                stats["status"] = "activity_recovery_pending"
+                break
             if member.bot:
                 continue
             policy = self.get_applicable_role_regress_policy(member, cfg, policies)
@@ -762,7 +834,11 @@ class InactiveMembersModerationService:
             if not violates:
                 stats["skipped"] += 1
                 continue
-            ok, _, dm_ok, dm_fail = await self.apply_role_regress(guild, member, policy, cfg, days_inactive=days, message_count=count)
+            if not await self._activity_allows_action(guild_id, member.id, activity_token):
+                stats["skipped"] += 1
+                continue
+            token_kwargs = {"activity_token": activity_token} if activity_token is not None else {}
+            ok, _, dm_ok, dm_fail = await self.apply_role_regress(guild, member, policy, cfg, days_inactive=days, message_count=count, **token_kwargs)
             stats["dm_ok"] += int(dm_ok)
             stats["dm_fail"] += int(dm_fail)
             if ok:
@@ -770,6 +846,8 @@ class InactiveMembersModerationService:
                 stats["applied"] += 1
             else:
                 stats["failed"] += 1
+        if not self._activity_current(guild_id, activity_token):
+            stats["status"] = "activity_recovery_pending"
         return stats
 
     def _is_inactive(self, *, days_inactive: int, count_in_window: int, policy: dict[str, Any]) -> bool:
@@ -786,6 +864,10 @@ class InactiveMembersModerationService:
         if cfg is None:
             return [], 0, {}
 
+        if not await self._ensure_activity_ready(guild_id, cfg):
+            raise ActivityRecoveryPending("Storico attività non verificato")
+
+        activity_token = self._activity_token(guild_id)
         excluded_roles = cfg["excluded_role_ids"]
         default_policy = cfg["default_policy"]
         last_map = await self._database.fetch_last_message_info_by_user_guild(guild_id)
@@ -796,6 +878,7 @@ class InactiveMembersModerationService:
             max_window_days = max(max_window_days, int(p.get("window_days", 30)))
         window_start = (datetime.now(timezone.utc) - timedelta(days=max_window_days)).isoformat()
         count_map = await self._database.fetch_message_counts_by_user_since(guild_id, window_start)
+        count_cache = {max_window_days: count_map}
 
         candidates: list[InactiveCandidate] = []
         considered = 0
@@ -827,11 +910,9 @@ class InactiveMembersModerationService:
                 days = 9999
             win_days = int(policy.get("window_days", 30))
             member_window_start = (now - timedelta(days=win_days)).isoformat()
-            # approximate via full-window map when policy differs: fallback to precise query only if needed
-            count = count_map.get(member.id, 0)
-            if win_days != max_window_days:
-                per_member_counts = await self._database.fetch_message_counts_by_user_since(guild_id, member_window_start)
-                count = per_member_counts.get(member.id, 0)
+            if win_days not in count_cache:
+                count_cache[win_days] = await self._database.fetch_message_counts_by_user_since(guild_id, member_window_start)
+            count = count_cache[win_days].get(member.id, 0)
             if self._is_inactive(days_inactive=days, count_in_window=count, policy=policy):
                 candidates.append(
                     InactiveCandidate(
@@ -845,6 +926,8 @@ class InactiveMembersModerationService:
                     )
                 )
 
+        if not self._activity_current(guild_id, activity_token):
+            raise ActivityRecoveryPending("Connessione cambiata durante l'analisi inattivi")
         return candidates, considered, cfg
 
     @staticmethod
@@ -1001,13 +1084,15 @@ class InactiveMembersModerationService:
         grace_days = int(cfg.get("grace_days_after_reminder", 7))
         states = await self._database.fetch_inactivity_user_states(guild_id, [str(c.member.id) for c in inactive])
         now = datetime.now(timezone.utc)
+        activity_token = self._activity_token(guild_id)
         expired: list[tuple[InactiveCandidate, aiosqlite.Row, datetime, timedelta]] = []
         for candidate in inactive:
             state = states.get(str(candidate.member.id))
             reminder_at = self._parse_state_reminder_dt(state)
-            if reminder_at is None:
+            if reminder_at is None or not self._grace_history_verified(reminder_at, activity_token):
                 continue
-            if candidate.last_message_ts and candidate.last_message_ts > str(state["last_reminder_at"]):
+            latest_activity = self._parse_last_message_dt(candidate.last_message_ts)
+            if latest_activity is not None and latest_activity > reminder_at:
                 continue
             delta = now - reminder_at
             if delta < timedelta(days=grace_days):
@@ -1023,7 +1108,11 @@ class InactiveMembersModerationService:
         channel = self._bot.get_channel(int(mod_channel_id))
         if guild is None or not isinstance(channel, discord.abc.Messageable):
             return
-        inactive, considered, _ = await self.scan_inactive_members(guild_id)
+        try:
+            inactive, considered, _ = await self.scan_inactive_members(guild_id)
+        except ActivityRecoveryPending:
+            await channel.send(embed=self._recovery_pending_embed())
+            return
         await self.post_manual_panel(guild_id, mod_channel_id, inactive=inactive, cfg=cfg, considered=considered)
         if bool(cfg.get("auto_enabled")):
             result = await self.run_auto_inactivity_enforcement(guild_id)
@@ -1082,7 +1171,12 @@ class InactiveMembersModerationService:
         if guild is None:
             return [], None, None
         if inactive is None or cfg is None or considered is None:
-            inactive, considered, cfg = await self.scan_inactive_members(guild_id)
+            try:
+                inactive, considered, cfg = await self.scan_inactive_members(guild_id)
+            except ActivityRecoveryPending:
+                return [self._recovery_pending_embed()], None, None
+        if not self._activity_current(guild_id):
+            return [self._recovery_pending_embed()], None, None
         policy = cfg.get("default_policy", {}) if cfg else {}
         role_policy_rows = await self._database.list_inactivity_role_policies(guild_id)
 
@@ -1184,7 +1278,10 @@ class InactiveMembersModerationService:
             considered=considered,
             include_actions_view=True,
         )
-        if not embeds or view is None:
+        if not embeds:
+            return
+        if view is None:
+            await channel.send(embed=embeds[0])
             return
         if txt_file is not None:
             message = await channel.send(embed=embeds[0], view=view, file=txt_file)
@@ -1290,8 +1387,16 @@ class InactiveMembersModerationService:
         return latest_grace if grace_sent_at >= legacy_sent_at else latest_legacy
 
     async def execute_reminders(self, guild_id: str) -> dict[str, Any]:
+        if not await self._ensure_activity_ready(guild_id):
+            return self._recovery_blocked_stats()
         role_regress_stats = await self.execute_role_regress(guild_id)
-        inactive, _, cfg = await self.scan_inactive_members(guild_id)
+        if role_regress_stats.get("status") == "activity_recovery_pending":
+            return self._recovery_blocked_stats()
+        try:
+            inactive, _, cfg = await self.scan_inactive_members(guild_id)
+        except ActivityRecoveryPending:
+            return self._recovery_blocked_stats()
+        activity_token = self._activity_token(guild_id)
         guild = self._bot.get_guild(int(guild_id))
         if guild is None or not cfg:
             return {
@@ -1334,10 +1439,20 @@ class InactiveMembersModerationService:
         fail = 0
         skipped = 0
         errors: list[str] = []
+        recovery_interrupted = False
         for candidate in inactive:
+            if not self._activity_current(guild_id, activity_token):
+                recovery_interrupted = True
+                break
+            if not await self._activity_allows_action(guild_id, candidate.member.id, activity_token):
+                skipped += 1
+                continue
             state = await self._database.get_inactivity_user_state(guild_id, str(candidate.member.id))
             reminder_at = self._parse_state_reminder_dt(state)
             latest_activity = self._parse_last_message_dt(candidate.last_message_ts)
+            if grace_enabled and reminder_at is not None and not self._grace_history_verified(reminder_at, activity_token):
+                logger.info("inactive moderation: old grace cannot be verified; fresh reminder eligible guild=%s user=%s", guild_id, candidate.member.id)
+                reminder_at = None
             if grace_enabled and reminder_at is not None:
                 has_post_reminder_activity = latest_activity is not None and latest_activity > reminder_at
                 grace_expired = now - reminder_at >= timedelta(days=grace_days)
@@ -1420,6 +1535,9 @@ class InactiveMembersModerationService:
                         metadata=grace_metadata,
                         canonical_event=result.get("canonical_event"),
                     )
+            if not await self._activity_allows_action(guild_id, candidate.member.id, activity_token):
+                skipped += 1
+                continue
             try:
                 await candidate.member.send(embed=reminder_embed)
                 await self._database.mark_user_reminded(guild_id, str(candidate.member.id), now.isoformat())
@@ -1439,6 +1557,9 @@ class InactiveMembersModerationService:
                 await _log_grace_event()
                 ok += 1
             except Exception as exc:
+                if not await self._activity_allows_action(guild_id, candidate.member.id, activity_token):
+                    skipped += 1
+                    continue
                 try:
                     await candidate.member.send(body)
                     await self._database.mark_user_reminded(guild_id, str(candidate.member.id), now.isoformat())
@@ -1489,11 +1610,20 @@ class InactiveMembersModerationService:
             "dm_skipped": skipped,
             "errors": errors[:10],
             "role_regress": role_regress_stats,
+            **({"status": "activity_recovery_pending"} if recovery_interrupted or not self._activity_current(guild_id, activity_token) else {}),
         }
 
     async def execute_kick_pipeline(self, guild_id: str, *, require_grace: bool) -> dict[str, Any]:
+        if not await self._ensure_activity_ready(guild_id):
+            return self._recovery_blocked_stats()
         role_regress_stats = await self.execute_role_regress(guild_id)
-        inactive, _, cfg = await self.scan_inactive_members(guild_id)
+        if role_regress_stats.get("status") == "activity_recovery_pending":
+            return self._recovery_blocked_stats()
+        try:
+            inactive, _, cfg = await self.scan_inactive_members(guild_id)
+        except ActivityRecoveryPending:
+            return self._recovery_blocked_stats()
+        activity_token = self._activity_token(guild_id)
         guild = self._bot.get_guild(int(guild_id))
         if guild is None or not cfg:
             return {
@@ -1520,17 +1650,23 @@ class InactiveMembersModerationService:
         stats = {"kick_ok": 0, "kick_fail": 0, "ban_ok": 0, "ban_fail": 0, "dm_ok": 0, "dm_fail": 0, "notify_ok": 0, "errors": []}
         by_id = {c.member.id: c for c in inactive}
         for user_id, candidate in by_id.items():
+            if not self._activity_current(guild_id, activity_token):
+                stats["status"] = "activity_recovery_pending"
+                break
+            if not await self._activity_allows_action(guild_id, user_id, activity_token):
+                continue
             state = await self._database.get_inactivity_user_state(guild_id, str(user_id))
             if require_grace:
                 if not state or not state["last_reminder_at"]:
                     continue
-                try:
-                    reminder_at = datetime.fromisoformat(str(state["last_reminder_at"]).replace("Z", "+00:00"))
-                except Exception:
+                reminder_at = self._parse_state_reminder_dt(state)
+                if reminder_at is None or (now - reminder_at).days < grace_days:
                     continue
-                if (now - reminder_at).days < grace_days:
+                if not self._grace_history_verified(reminder_at, activity_token):
+                    logger.info("inactive moderation: old grace not verified; kick skipped guild=%s user=%s", guild_id, user_id)
                     continue
-                if candidate.last_message_ts and candidate.last_message_ts > str(state["last_reminder_at"]):
+                latest_activity = self._parse_last_message_dt(candidate.last_message_ts)
+                if latest_activity is not None and latest_activity > reminder_at:
                     continue
             reminder_count = _state_int(state, "reminder_count", 0)
             inactivity_text = f"è stato inattivo per {candidate.days_inactive} giorni"
@@ -1563,6 +1699,8 @@ class InactiveMembersModerationService:
                     description=msg,
                     color=self._resolve_inactivity_dm_color(cfg.get("template_tempban_embed_color"), discord.Colour.orange()),
                 )
+                if not await self._activity_allows_action(guild_id, user_id, activity_token):
+                    continue
                 await candidate.member.send(embed=tempban_embed)
                 await self._database.log_inactivity_dm_delivery(
                     guild_id=guild_id,
@@ -1580,6 +1718,8 @@ class InactiveMembersModerationService:
                 )
                 stats["dm_ok"] += 1
             except Exception as exc:
+                if not await self._activity_allows_action(guild_id, user_id, activity_token):
+                    continue
                 try:
                     await candidate.member.send(msg)
                     await self._database.log_inactivity_dm_delivery(
@@ -1616,6 +1756,8 @@ class InactiveMembersModerationService:
                             "grace_required": require_grace,
                         },
                     )
+            if not await self._activity_allows_action(guild_id, user_id, activity_token):
+                continue
             try:
                 if self._member_flow_notifications is not None:
                     remember = getattr(self._member_flow_notifications, "remember_departure_action", None)
@@ -1742,6 +1884,8 @@ class InactiveMembersModerationService:
         stats["role_regress_ok"] = int((role_regress_stats or {}).get("applied", 0))
         stats["role_regress_fail"] = int((role_regress_stats or {}).get("failed", 0))
         stats["role_regress"] = role_regress_stats
+        if not self._activity_current(guild_id, activity_token):
+            stats["status"] = "activity_recovery_pending"
         return stats
 
     def build_auto_inactive_completed_embed(self, reminder_stats: dict[str, Any], kick_stats: dict[str, Any]) -> discord.Embed:
@@ -1749,7 +1893,10 @@ class InactiveMembersModerationService:
 
     def build_action_embed(self, title: str, stats: dict[str, Any], extra: dict[str, Any] | None = None) -> discord.Embed:
         _ = title
-        embed = discord.Embed(title=build_server_summary_title("INATTIVI CHECK"), color=0x57F287)
+        if stats.get("status") == "activity_recovery_pending":
+            embed = self._recovery_pending_embed()
+        else:
+            embed = discord.Embed(title=build_server_summary_title("INATTIVI CHECK"), color=0x57F287)
         merged = dict(stats)
         if extra:
             for key, value in extra.items():
@@ -1766,7 +1913,8 @@ class InactiveMembersModerationService:
         errors = merged.get("errors") or []
         if errors:
             lines.append("• Errori: " + "; ".join(errors[:10]))
-        safe_set_description(embed, format_standard_description("Operazione automatica inattivi completata con riepilogo finale.", italic=True))
+        if stats.get("status") != "activity_recovery_pending":
+            safe_set_description(embed, format_standard_description("Operazione automatica inattivi completata con riepilogo finale.", italic=True))
         safe_add_field(
             embed,
             name=format_standard_field_name("Dettagli", emoji="📌"),

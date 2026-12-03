@@ -26,6 +26,7 @@ from app.services.entitlements import EntitlementsService
 from app.services.inactivity import InactivityService
 from app.services.activity_insights import ActivityInsightsService
 from app.services.inactive_members_moderation import InactiveMembersModerationService
+from app.services.inactivity_activity_recovery import InactivityActivityRecovery
 from app.services.stt.ai_stt import AiSttService
 from app.services.stt.faster_whisper import FasterWhisperSttService
 from app.services.triggers_service import TriggerEngineService
@@ -163,7 +164,12 @@ def create_bot(config: AppConfig) -> tuple[commands.Bot, ServiceRegistry]:
         activity_insights = ActivityInsightsService(database_service)
         member_flow_notifications = MemberFlowNotificationsService(database_service, bot, barcello_service=barcello_service)
         greetings_backfill = GreetingsBackfillService(database_service)
-        inactive_members_moderation = InactiveMembersModerationService(database_service, bot, member_flow_notifications=member_flow_notifications)
+        inactivity_recovery = InactivityActivityRecovery(database_service, bot)
+        inactivity_recovery.register_listeners()
+        inactive_members_moderation = InactiveMembersModerationService(
+            database_service, bot, member_flow_notifications=member_flow_notifications,
+            activity_recovery=inactivity_recovery,
+        )
         daily_activity_report = DailyActivityReportService(
             database_service,
             bot,
