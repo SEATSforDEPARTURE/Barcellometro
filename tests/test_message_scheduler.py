@@ -485,3 +485,62 @@ def test_process_campaign_ai_prompt_one_shot_deletes_after_successful_send() -> 
         await db.close()
 
     asyncio.run(_run())
+
+
+def test_native_campaign_claims_before_generation_and_never_replays_after_send_failure():
+    from unittest.mock import AsyncMock
+    from tests.test_postgres_schema_repository import LocalExecutor
+
+    async def run(fail_at):
+        db = LocalExecutor()
+        class Channel(discord.abc.Messageable):
+            async def _get_channel(self):
+                return self
+        try:
+            now = datetime.now(timezone.utc)
+            ident = await db.create_message_campaign(guild_id='1',channel_id='2',campaign_type='AI_PROMPT',
+                name='test',text='prompt',text_green=None,text_yellow=None,text_red=None,text_black=None,
+                enabled=True,start_time_local='10:00',interval_minutes=0,jitter_seconds=0,
+                only_if_idle_minutes=0,mood_mode='IGNORE_BARCELLO',next_run_at=now.isoformat(),created_by='1')
+            row=await db.get_message_campaign('1',ident)
+            channel=Channel()
+            scheduler=MessageSchedulerService(db,SimpleNamespace(get_channel=lambda _:channel))
+            db.get_trigger_enabled=AsyncMock(return_value=True)
+            scheduler._skip_for_quiet_hours=AsyncMock(return_value=None)
+            scheduler._skip_for_daily_cap=AsyncMock(return_value=None)
+            scheduler._skip_for_idle=AsyncMock(return_value=None)
+            debug={'mood_mode':'AI_PROMPT','barcello_color':None,'barcello_score':None,'selected_source':'ai','cache_status':'miss'}
+            async def resolve(*args,**kwargs):
+                stored=await db.get_message_campaign('1',ident)
+                assert stored['enabled']==0
+                return 'text','ai_prompt',debug
+            scheduler._resolve_campaign_text=AsyncMock(side_effect=resolve)
+            scheduler.send_campaign_embed=AsyncMock()
+            if fail_at=='before':
+                db.compare_and_swap_publication=AsyncMock(side_effect=RuntimeError('claim failed'))
+            elif fail_at=='send':
+                scheduler.send_campaign_embed.side_effect=RuntimeError('send failed')
+            elif fail_at=='after':
+                db.finish_claimed_message_campaign=AsyncMock(side_effect=RuntimeError('persist failed'))
+            if fail_at in ('before','after'):
+                try:
+                    await scheduler._process_campaign(row,now)
+                except RuntimeError:
+                    pass
+                else:
+                    raise AssertionError('expected failure')
+            else:
+                await scheduler._process_campaign(row,now)
+            if fail_at=='before':
+                scheduler._resolve_campaign_text.assert_not_awaited()
+                scheduler.send_campaign_embed.assert_not_awaited()
+                return
+            # Even a stale in-memory row is not authorized to generate/send again.
+            await scheduler._process_campaign(row,now)
+            assert scheduler._resolve_campaign_text.await_count==1
+            assert scheduler.send_campaign_embed.await_count==1
+            assert not await db.due_message_campaigns((now+timedelta(days=1)).isoformat())
+        finally:
+            db.conn.close()
+    for failure in ('before','send','after',None):
+        asyncio.run(run(failure))

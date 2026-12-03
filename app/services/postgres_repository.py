@@ -3669,6 +3669,35 @@ class PostgresRepository(PostgresDatabase):
             (key, value, expires_at.isoformat(), now.isoformat()),
         )
 
+    async def claim_automatic_ai_attempt(self, key: str, marker: str, ttl_seconds: int) -> bool:
+        """Atomically reserve a bounded-lifetime AI attempt; no external effects in transaction."""
+        from app.services.automatic_ai import GUARD_PREFIX
+        if not key.startswith(GUARD_PREFIX) or ttl_seconds <= 0:
+            raise ValueError('invalid automatic AI attempt')
+        now = datetime.now(timezone.utc)
+        expires = (now + timedelta(seconds=ttl_seconds)).isoformat()
+        # Only remove expired records owned by this guard, never other caches.
+        await self.execute("DELETE FROM kv_cache WHERE key >= %s AND key < %s AND expires_at <= %s",
+                           (GUARD_PREFIX, GUARD_PREFIX[:-1] + ';', now.isoformat()))
+        return await self.execute("""INSERT INTO kv_cache (key,value,expires_at,created_at)
+            VALUES (%s,%s,%s,%s) ON CONFLICT(key) DO UPDATE SET
+            value=excluded.value, expires_at=excluded.expires_at, created_at=excluded.created_at
+            WHERE kv_cache.expires_at <= %s""", (key,marker,expires,now.isoformat(),now.isoformat())) == 1
+
+    async def complete_automatic_ai_attempt(self, key: str, marker: str, result: str) -> bool:
+        from app.services.automatic_ai import GUARD_PREFIX
+        if not key.startswith(GUARD_PREFIX):
+            raise ValueError('invalid automatic AI attempt')
+        return await self.execute("UPDATE kv_cache SET value=%s WHERE key=%s AND value=%s AND expires_at > %s",
+                                  (result,key,marker,datetime.now(timezone.utc).isoformat())) == 1
+
+    async def finish_claimed_message_campaign(self, row, claimed_at: str, sent_at: str, *, delete: bool) -> bool:
+        """Record success without restoring a consumed slot or overwriting a command edit."""
+        return await self.execute("""UPDATE message_campaigns SET last_sent_at=%s, updated_at=%s,
+            deleted_at=CASE WHEN %s THEN %s ELSE deleted_at END
+            WHERE id=%s AND guild_id=%s AND updated_at=%s AND deleted_at IS NULL""",
+            (sent_at,sent_at,delete,sent_at,int(row['id']),str(row['guild_id']),claimed_at)) == 1
+
     async def insert_user_hobby(
         self,
         guild_id: str,

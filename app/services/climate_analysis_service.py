@@ -1,10 +1,18 @@
 from __future__ import annotations
 
 import json
+import logging
+import time
+import uuid
+from collections import OrderedDict
 import re
 import unicodedata
 from dataclasses import dataclass
 from typing import Any
+
+from app.services.automatic_ai import GUARD_PREFIX, GUARD_TTL, automatic_ai_scope, fingerprint
+
+logger = logging.getLogger(__name__)
 
 
 LABELS = {"neutral", "positive", "venting", "heated_non_conflict", "directed_conflict", "deescalation"}
@@ -59,8 +67,10 @@ class ClimateClassification:
 
 
 class ClimateAnalysisService:
-    def __init__(self, ai_service: Any | None = None) -> None:
+    def __init__(self, ai_service: Any | None = None, *, database=None) -> None:
         self._ai = ai_service
+        self._database = database
+        self._recent_results = OrderedDict()
 
     @staticmethod
     def validate_payload(payload: Any) -> dict[str, Any] | None:
@@ -216,20 +226,16 @@ class ClimateAnalysisService:
                 return False
             return self.validate_payload(parsed) is not None
 
-        text = None
-        if hasattr(self._ai, "ask_for_task_with_validator"):
-            try:
-                text = await self._ai.ask_for_task_with_validator("climate_analysis", prompt, system, validator=_validator)
-            except TypeError:
-                text = None
-        if text is None:
+        # The validated call already tries primary and fallback. Never repeat
+        # both models because validation failed or the provider returned None.
+        validated = getattr(self._ai, "ask_for_task_with_validator", None)
+        if callable(validated):
+            text = await validated("climate_analysis", prompt, system, validator=_validator)
+        else:
             ask_for_task = getattr(self._ai, "ask_for_task", None)
             if ask_for_task is None:
                 return None
-            try:
-                text = await ask_for_task("climate_analysis", prompt, system)
-            except TypeError:
-                return None
+            text = await ask_for_task("climate_analysis", prompt, system)
             if text and not _validator(text):
                 text = None
         if not text:
@@ -240,10 +246,61 @@ class ClimateAnalysisService:
             return None
         return self.validate_payload(parsed)
 
-    async def analyze_window(self, *, rows: list[dict[str, Any]], max_ai_messages: int = 4) -> tuple[dict[str, Any], list[str]]:
+    async def _classify_automatic(self, scope, message_id, **kwargs):
+        """One attempt for the same message version and micro-context, across restarts."""
+        from app.services.database_runtime import is_postgres
+        if not is_postgres(self._database):
+            result = await self.classify_with_ai(**kwargs)
+            return result, self._models() if result else []
+        if self._ai is None or not self._ai.is_enabled():
+            return None, []
+        # Do not let a shifting evaluation timestamp change the identity.
+        # Model changes do permit a deliberate new classification.
+        model_cfg = self._ai.get_model_config('climate_analysis') or self._ai.get_model_config('summary')
+        key = GUARD_PREFIX + 'climate:' + fingerprint(scope, message_id, kwargs, model_cfg,
+                                                        self._ai.get_fallback_model('climate_analysis'))
+        cached = self._recent_results.get(key)
+        if cached and cached[0] > time.monotonic():
+            return cached[1], cached[2]
+        marker = 'pending:' + uuid.uuid4().hex
+        try:
+            raw = await self._database.get_cache(key)
+            if raw is not None:
+                if raw.startswith('pending:'):
+                    return None, []
+                saved = json.loads(raw)
+                result = self.validate_payload(saved.get('result'))
+                return result, saved.get('models', []) if result else []
+            if not await self._database.claim_automatic_ai_attempt(key, marker, GUARD_TTL):
+                return None, []
+        except Exception as exc:
+            logger.warning('climate AI blocked: cannot verify attempt (%s)', type(exc).__name__)
+            return None, []
+        # An uncertain failure retains the durable pending marker. No retry.
+        try:
+            with automatic_ai_scope('climate', key):
+                result = await self.classify_with_ai(**kwargs)
+        except Exception as exc:
+            logger.warning('climate AI failed; no automatic replay (%s)', type(exc).__name__)
+            result = None
+        models = self._models() if result else []
+        self._recent_results[key] = (time.monotonic() + GUARD_TTL, result, models)
+        while len(self._recent_results) > 1024:
+            self._recent_results.popitem(last=False)
+        try:
+            await self._database.complete_automatic_ai_attempt(key, marker, json.dumps({'result':result,'models':models}))
+        except Exception as exc:
+            logger.warning('climate AI result persistence failed; attempt retained (%s)', type(exc).__name__)
+        return result, models
+
+    def _models(self):
+        return list(self._ai.get_runtime_model_contributors('climate_analysis') or []) if self._ai is not None else []
+
+    async def analyze_window(self, *, rows: list[dict[str, Any]], max_ai_messages: int = 4, automatic_scope=None) -> tuple[dict[str, Any], list[str]]:
         classifications: list[dict[str, Any]] = []
         ai_budget = max(0, max_ai_messages)
         ai_used = False
+        models = []
         for idx, row in enumerate(rows):
             content = str(row.get("content") or "").strip()
             if not content:
@@ -256,7 +313,13 @@ class ClimateAnalysisService:
             if ambiguous and ai_budget > 0:
                 micro = [{"author_id": str(item.get("author_id") or ""), "content": str(item.get("content") or "")}
                          for item in rows[max(0, idx - 3):idx]]
-                ai_result = await self.classify_with_ai(content=content, author_id=author_id, mentions=mentions, reply_to_id=reply_to, micro_context=micro)
+                args = dict(content=content, author_id=author_id, mentions=mentions, reply_to_id=reply_to, micro_context=micro)
+                if automatic_scope is not None:
+                    ai_result, used = await self._classify_automatic(automatic_scope, row.get('message_id'), **args)
+                else:
+                    ai_result = await self.classify_with_ai(**args)
+                    used = self._models() if ai_result else []
+                models.extend(model for model in used if model not in models)
                 if ai_result is not None:
                     base = ai_result
                     ai_used = True
@@ -282,7 +345,6 @@ class ClimateAnalysisService:
             "last_reason_code": str(classifications[-1].get("reason_code") or ""),
             "ai_used": ai_used,
         }
-        models = self._ai.get_runtime_model_contributors("climate_analysis") if ai_used and self._ai is not None else []
         return metrics, models
 
     @staticmethod

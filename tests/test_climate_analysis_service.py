@@ -72,3 +72,21 @@ def test_ai_invalid_output_falls_back_to_rule_only() -> None:
     assert metrics["direct_conflict_index"] == 1.0
     assert metrics["ai_used"] is False
     assert contributors == []
+
+
+def test_validated_ai_result_preserves_climate_models_without_second_call():
+    ai = Mock()
+    ai.is_enabled.return_value = True
+    service = ClimateAnalysisService(ai)
+    payload = service.classify_rule_based(content='grazie', mentions=[], reply_to_id='').to_dict()
+    ai.ask_for_task_with_validator = AsyncMock(return_value=json.dumps(payload))
+    ai.ask_for_task = AsyncMock(side_effect=AssertionError('unexpected second AI call'))
+    ai.get_runtime_model_contributors.return_value = ['main', 'fallback']
+    metrics, contributors = asyncio.run(service.analyze_window(rows=[{'content': 'grazie'}], max_ai_messages=1))
+    assert metrics['ai_used'] is True
+    assert contributors == ['main', 'fallback']
+    ai.ask_for_task_with_validator.assert_awaited_once()
+    args = ai.ask_for_task_with_validator.await_args
+    assert args.args[0] == 'climate_analysis'
+    assert args.kwargs['validator'](json.dumps(payload))
+    ai.ask_for_task.assert_not_awaited()

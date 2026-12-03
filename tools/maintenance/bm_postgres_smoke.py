@@ -123,6 +123,40 @@ async def insert_schedule(repo, table, due, now, recurring=True):
     return await repo.fetchone(f'INSERT INTO {table} ({columns}) VALUES ({binds}) RETURNING *', tuple(row.values()))
 
 
+async def exercise_automatic_ai(repo, peer, now, recent):
+    # Only synthetic fake provider calls; verify durable cross-pool ownership.
+    from app.services.automatic_ai import AutomaticProviderGuard, AutomaticAiBlocked, automatic_ai_scope, GUARD_PREFIX
+    calls = []
+    async def invoke():
+        calls.append('provider')
+        return 'synthetic result'
+    async def attempt(db):
+        with automatic_ai_scope('smoke', 'same-slot'):
+            try:
+                return await AutomaticProviderGuard(db).run('fixture','model','text','prompt',invoke)
+            except AutomaticAiBlocked:
+                return None
+    outcomes = await asyncio.gather(attempt(repo), attempt(peer))
+    require(outcomes.count('synthetic result') == 1 and len(calls) == 1, 'durable automatic AI claim')
+    require(await attempt(peer) is None and len(calls) == 1, 'automatic AI restart replay blocked')
+    key=GUARD_PREFIX+'smoke:result'
+    require(await repo.claim_automatic_ai_attempt(key,'owner',60), 'claim before provider')
+    require(not await peer.complete_automatic_ai_attempt(key,'other','bad'), 'only owner can complete')
+    require(await repo.complete_automatic_ai_attempt(key,'owner','good'), 'persist result')
+    require(await peer.get_cache(key)=='good', 'result reusable across pools')
+    row=await insert_schedule(repo,'message_campaigns',recent,now.isoformat(),recurring=False)
+    results=await asyncio.gather(*(db.compare_and_swap_publication('message_campaigns',row,None,now.isoformat()) for db in (repo,peer)))
+    require(sum(results)==1, 'one-shot atomic reservation')
+    stored=await peer.get_message_campaign(row['guild_id'],row['id'])
+    require(stored['enabled']==0 and stored['last_sent_at'] is None, 'one-shot consumed before external effect')
+    require(not await peer.compare_and_swap_publication('message_campaigns',row,None,now.isoformat()), 'no one-shot replay')
+    sent_at=(now+timedelta(seconds=1)).isoformat()
+    require(await repo.finish_claimed_message_campaign(row,now.isoformat(),sent_at,delete=True), 'record one-shot success')
+    stored=await repo.fetchone('SELECT enabled,last_sent_at,deleted_at FROM message_campaigns WHERE id=%s',(row['id'],))
+    require(stored=={'enabled':0,'last_sent_at':sent_at,'deleted_at':sent_at}, 'one-shot successful soft delete')
+    print('PASS: durable automatic AI cross-pool claims, result reuse and one-shot no-replay', flush=True)
+
+
 async def exercise(dsn):
     cfg = DatabaseConfig(backend='postgresql', postgres_dsn=dsn, pool_min=1, pool_max=2,
                          application_name='barcellometro-test-smoke')
@@ -213,6 +247,7 @@ async def exercise(dsn):
             if TABLES[table][2]:
                 await record_summary_sent(repo,table,row['id'])
         print('PASS: all five scheduler families, skipped stale slots and atomic claims', flush=True)
+        await exercise_automatic_ai(repo, peer, now, recent)
         await run_functional_contracts(repo)
         # Retain an identity high-water mark beyond the largest existing id.
         discarded = await repo.fetchone("INSERT INTO events(event_type) VALUES ('fixture-discarded') RETURNING id")

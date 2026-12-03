@@ -16,6 +16,8 @@ from app.services.barcello_service import BarcelloService
 from app.services.community_insights import CommunityInsightsService
 from app.services.database import DatabaseService
 from app.services.ai import AiService
+from app.services.automatic_ai import automatic_ai_scope, AutomaticAiBlocked
+from app.services.database_runtime import is_postgres
 from app.services.scheduler_utils import (
     ROME_TZ,
     calculate_initial_next_run,
@@ -207,7 +209,7 @@ class MessageSchedulerService:
         self._campaign_content_service = campaign_content_service
         self._task: Optional[asyncio.Task[None]] = None
         self._barcello_cache: dict[str, tuple[datetime, str, Optional[int]]] = {}
-        self._ai_prompt_slot_cache: dict[tuple[int, str], tuple[datetime, str]] = {}
+        self._ai_prompt_slot_cache: dict[tuple[int, str, str], tuple[datetime, str]] = {}
         self._metrics = {
             "last_tick_ts": None,
             "errors": 0,
@@ -282,231 +284,124 @@ class MessageSchedulerService:
             )
         )
         next_run_at = next_run_dt.isoformat()
-        campaign_channel_id = campaign.get("channel_id")
-        if not campaign_channel_id:
-            logger.error("Campaign %s missing channel_id", campaign_id)
-            await self._database.insert_send_log(
-                campaign_id=campaign_id,
-                guild_id=guild_id,
-                channel_id="unknown",
-                sent_at=now.isoformat(),
-                status="error",
-                reason="missing_channel_id",
-                error="missing channel_id",
-            )
+        native = is_postgres(self._database)
+        channel_id = str(campaign.get("channel_id") or "unknown")
+        claimed_at = now.isoformat()
+
+        async def reserve(*, consume: bool) -> bool:
+            nonlocal claimed_at, next_run_at
+            if native:
+                # Preserve quiet-hours/idle/cap deferral until external effects
+                # are about to begin. Once begun, a one-shot is disabled.
+                fresh_now = datetime.now(timezone.utc)
+                claimed_at = fresh_now.isoformat()
+                if consume:
+                    from app.services.scheduled_publications import LATE_SECONDS, advance
+                    due = _parse_iso(due_slot)
+                    if due is None or due > fresh_now:
+                        return False
+                    if due <= fresh_now - timedelta(seconds=LATE_SECONDS):
+                        await advance(self._database, "message_campaigns", campaign, fresh_now, reason="SKIP_EXPIRED")
+                        return False
+                if _parse_iso(next_run_at) <= fresh_now:
+                    next_run_at = (fresh_now + timedelta(minutes=ONE_SHOT_RETRY_MINUTES) if is_one_shot else
+                        calculate_next_wall_clock_run(now_utc=fresh_now, due_slot_iso=due_slot,
+                            interval_minutes=interval_minutes, jitter_seconds=int(campaign["jitter_seconds"]), tz=ROME_TZ)).isoformat()
+                if _parse_iso(next_run_at) <= fresh_now:
+                    # Autumn DST fold: guarantee a strictly future slot.
+                    from app.services.scheduled_publications import next_publication
+                    following_dt = next_publication("message_campaigns", campaign, fresh_now)
+                    if following_dt is None:
+                        raise ValueError("recurring campaign has no next publication")
+                    next_run_at = following_dt.isoformat()
+                following = None if consume and is_one_shot else next_run_at
+                return await self._database.compare_and_swap_publication(
+                    "message_campaigns", campaign, following, claimed_at)
             await self._database.update_campaign_next_run(
-                guild_id=guild_id,
-                campaign_id=campaign_id,
-                next_run_at=next_run_at,
-                last_sent_at=None,
-            )
+                guild_id=guild_id, campaign_id=campaign_id,
+                next_run_at=next_run_at, last_sent_at=None)
+            return True
+
+        async def log_outcome(status, reason, error=None):
+            await self._database.insert_send_log(
+                campaign_id=campaign_id, guild_id=guild_id, channel_id=channel_id,
+                sent_at=datetime.now(timezone.utc).isoformat(), status=status,
+                reason=reason, error=error)
+
+        async def defer(status, reason, error=None):
+            if await reserve(consume=False):
+                await log_outcome(status, reason, error)
+
+        if not campaign.get("channel_id"):
+            await defer("error", "missing_channel_id", "missing channel_id")
             return
-        channel_id = str(campaign_channel_id)
-        await self._database.update_campaign_next_run(
-            guild_id=guild_id,
-            campaign_id=campaign_id,
-            next_run_at=next_run_at,
-            last_sent_at=None,
-        )
-
-        if campaign_type == "AI_PROMPT":
-            enabled_prompt = await self._database.get_trigger_enabled(guild_id, channel_id, "prompt")
-            if not enabled_prompt:
-                await self._database.insert_send_log(
-                    campaign_id=campaign_id,
-                    guild_id=guild_id,
-                    channel_id=channel_id,
-                    sent_at=now.isoformat(),
-                    status="skipped",
-                    reason="prompt_trigger_disabled",
-                    error=None,
-                )
-                await self._database.update_campaign_next_run(
-                    guild_id=guild_id,
-                    campaign_id=campaign_id,
-                    next_run_at=next_run_at,
-                    last_sent_at=None,
-                )
-                return
-
+        if campaign_type == "AI_PROMPT" and not await self._database.get_trigger_enabled(guild_id, channel_id, "prompt"):
+            await defer("skipped", "prompt_trigger_disabled")
+            return
         skip_reason = await self._skip_for_quiet_hours(now)
         if skip_reason is None:
             skip_reason = await self._skip_for_daily_cap(guild_id, channel_id, now)
         if skip_reason is None:
-            skip_reason = await self._skip_for_idle(
-                guild_id=guild_id,
-                channel_id=channel_id,
-                only_if_idle_minutes=int(campaign["only_if_idle_minutes"]),
-                now=now,
-            )
+            skip_reason = await self._skip_for_idle(guild_id=guild_id, channel_id=channel_id,
+                only_if_idle_minutes=int(campaign["only_if_idle_minutes"]), now=now)
         if skip_reason:
-            await self._database.insert_send_log(
-                campaign_id=campaign_id,
-                guild_id=guild_id,
-                channel_id=channel_id,
-                sent_at=now.isoformat(),
-                status="skipped",
-                reason=skip_reason,
-                error=None,
-            )
-            await self._database.update_campaign_next_run(
-                guild_id=guild_id,
-                campaign_id=campaign_id,
-                next_run_at=next_run_at,
-                last_sent_at=None,
-            )
+            await defer("skipped", skip_reason)
             return
 
-        resolved_text, send_reason, debug_payload = await self._resolve_campaign_text(campaign, guild_id, channel_id, due_slot=due_slot)
-        logger.info(
-            "Campaign selection guild=%s campaign=%s channel_id=%s mode=%s color=%s score=%s source=%s cache=%s",
-            guild_id,
-            campaign_id,
-            channel_id,
-            debug_payload["mood_mode"],
-            debug_payload["barcello_color"],
-            debug_payload["barcello_score"],
-            debug_payload["selected_source"],
-            debug_payload["cache_status"],
-        )
-        if debug_payload.get("barcello_reason"):
-            logger.info(
-                "Campaign barcello reason guild=%s campaign=%s reason=%s",
-                guild_id,
-                campaign_id,
-                debug_payload["barcello_reason"],
-            )
-        if not resolved_text:
-            await self._database.insert_send_log(
-                campaign_id=campaign_id,
-                guild_id=guild_id,
-                channel_id=channel_id,
-                sent_at=now.isoformat(),
-                status="skipped",
-                reason=send_reason or "no_text_for_mode",
-                error=None,
-            )
-            await self._database.update_campaign_next_run(
-                guild_id=guild_id,
-                campaign_id=campaign_id,
-                next_run_at=next_run_at,
-                last_sent_at=None,
-            )
-            return
-
-        channel = self._bot.get_channel(int(channel_id))
-        if channel is None:
-            try:
-                channel = await self._bot.fetch_channel(int(channel_id))
-            except (discord.Forbidden, discord.NotFound, discord.HTTPException, ValueError) as exc:
-                logger.warning("Failed to resolve channel for campaign %s channel %s: %s", campaign_id, channel_id, exc)
-                await self._database.insert_send_log(
-                    campaign_id=campaign_id,
-                    guild_id=guild_id,
-                    channel_id=channel_id,
-                    sent_at=now.isoformat(),
-                    status="error",
-                    reason="missing_channel",
-                    error=str(exc),
-                )
-                await self._database.update_campaign_next_run(
-                    guild_id=guild_id,
-                    campaign_id=campaign_id,
-                    next_run_at=next_run_at,
-                    last_sent_at=None,
-                )
-                return
-        if not isinstance(channel, discord.abc.Messageable):
-            await self._database.insert_send_log(
-                campaign_id=campaign_id,
-                guild_id=guild_id,
-                channel_id=channel_id,
-                sent_at=now.isoformat(),
-                status="error",
-                reason="missing_channel",
-                error="Channel not messageable",
-            )
-            await self._database.update_campaign_next_run(
-                guild_id=guild_id,
-                campaign_id=campaign_id,
-                next_run_at=next_run_at,
-                last_sent_at=None,
-            )
-            return
-
-        logger.info("Sending campaign id=%s to channel_id=%s", campaign_id, channel_id)
         try:
-            await self.send_campaign_embed(
-                channel,
-                campaign,
-                resolved_text,
+            channel = self._bot.get_channel(int(channel_id))
+            if channel is None:
+                channel = await self._bot.fetch_channel(int(channel_id))
+        except (discord.Forbidden, discord.NotFound, discord.HTTPException, ValueError) as exc:
+            await defer("error", "missing_channel", str(exc))
+            return
+        if not isinstance(channel, discord.abc.Messageable):
+            await defer("error", "missing_channel", "Channel not messageable")
+            return
+
+        # A stale reader, failed commit or ambiguous commit cannot start AI.
+        if not await reserve(consume=True):
+            return
+        try:
+            with automatic_ai_scope("message_campaign", campaign_id, due_slot, campaign.get("updated_at")):
+                resolved_text, send_reason, debug_payload = await self._resolve_campaign_text(
+                    campaign, guild_id, channel_id, due_slot=due_slot)
+            logger.info("Campaign selection guild=%s campaign=%s channel_id=%s mode=%s color=%s score=%s source=%s cache=%s",
+                guild_id, campaign_id, channel_id, debug_payload["mood_mode"], debug_payload["barcello_color"],
+                debug_payload["barcello_score"], debug_payload["selected_source"], debug_payload["cache_status"])
+            if not resolved_text:
+                await log_outcome("skipped", send_reason or "no_text_for_mode")
+                return
+            await self.send_campaign_embed(channel, campaign, resolved_text,
                 footer_contributors=debug_payload.get("footer_contributors"),
-                used_local_processing=debug_payload.get("used_local_processing"),
-            )
-            await self._database.insert_send_log(
-                campaign_id=campaign_id,
-                guild_id=guild_id,
-                channel_id=channel_id,
-                sent_at=now.isoformat(),
-                status="sent",
-                reason=send_reason,
-                error=None,
-            )
-            if is_one_shot and campaign_type == "AI_PROMPT":
-                await self._database.soft_delete_message_campaign(guild_id, campaign_id)
-                self._ai_prompt_slot_cache = {
-                    key: value for key, value in self._ai_prompt_slot_cache.items() if key[0] != campaign_id
-                }
-                logger.info("One-shot campaign %s executed and deleted", campaign_id)
-            elif is_one_shot:
-                await self._database.update_campaign_next_run(
-                    guild_id=guild_id,
-                    campaign_id=campaign_id,
-                    next_run_at=now.isoformat(),
-                    last_sent_at=now.isoformat(),
-                )
-                await self._database.set_message_campaign_enabled(guild_id, campaign_id, False)
-            else:
-                await self._database.update_campaign_next_run(
-                    guild_id=guild_id,
-                    campaign_id=campaign_id,
-                    next_run_at=next_run_at,
-                    last_sent_at=now.isoformat(),
-                )
+                used_local_processing=debug_payload.get("used_local_processing"))
         except (discord.Forbidden, discord.NotFound, discord.HTTPException) as exc:
-            logger.warning("Failed to send campaign %s to channel %s: %s", campaign_id, channel_id, exc)
-            await self._database.insert_send_log(
-                campaign_id=campaign_id,
-                guild_id=guild_id,
-                channel_id=channel_id,
-                sent_at=now.isoformat(),
-                status="error",
-                reason="send_failed",
-                error=str(exc),
-            )
-            await self._database.update_campaign_next_run(
-                guild_id=guild_id,
-                campaign_id=campaign_id,
-                next_run_at=next_run_at,
-                last_sent_at=None,
-            )
-        except Exception as exc:  # noqa: BLE001
-            logger.exception("Campaign %s failed during processing/send", campaign_id)
-            await self._database.insert_send_log(
-                campaign_id=campaign_id,
-                guild_id=guild_id,
-                channel_id=channel_id,
-                sent_at=now.isoformat(),
-                status="error",
-                reason="processing_failed",
-                error=str(exc),
-            )
-            await self._database.update_campaign_next_run(
-                guild_id=guild_id,
-                campaign_id=campaign_id,
-                next_run_at=next_run_at,
-                last_sent_at=None,
-            )
+            logger.warning("Failed to send campaign %s: %s", campaign_id, type(exc).__name__)
+            await log_outcome("error", "send_failed", str(exc))
+            return
+        except Exception as exc:
+            logger.exception("Campaign %s failed during processing/send; claimed slot will not be replayed", campaign_id)
+            await log_outcome("error", "processing_failed", str(exc))
+            return
+
+        # External send completed. A persistence failure is NOT a send failure.
+        # Never schedule another attempt or overwrite the next slot here.
+        sent_at = datetime.now(timezone.utc).isoformat()
+        if native:
+            await self._database.finish_claimed_message_campaign(campaign, claimed_at, sent_at,
+                delete=is_one_shot and campaign_type == "AI_PROMPT")
+        elif is_one_shot and campaign_type == "AI_PROMPT":
+            await self._database.soft_delete_message_campaign(guild_id, campaign_id)
+        elif is_one_shot:
+            await self._database.update_campaign_next_run(guild_id=guild_id, campaign_id=campaign_id,
+                next_run_at=sent_at, last_sent_at=sent_at)
+            await self._database.set_message_campaign_enabled(guild_id, campaign_id, False)
+        else:
+            await self._database.update_campaign_next_run(guild_id=guild_id, campaign_id=campaign_id,
+                next_run_at=next_run_at, last_sent_at=sent_at)
+        await log_outcome("sent", send_reason)
+        if is_one_shot:
+            self._ai_prompt_slot_cache = {key: value for key, value in self._ai_prompt_slot_cache.items() if key[0] != campaign_id}
 
     async def preview_campaign_text(
         self,
@@ -693,9 +588,10 @@ class MessageSchedulerService:
                 return None, "ai_disabled", {"mood_mode": "AI_PROMPT", "barcello_color": barcello_color, "barcello_score": barcello_score, "selected_source": "fallback", "cache_status": "n/a", "footer_contributors": None, "used_local_processing": True, "used_model_display": None, "used_model_config": None, "used_provider": None, "used_fallback": False}
 
             slot = due_slot or datetime.now(timezone.utc).isoformat()
-            cache_key = (int(campaign["id"]), slot)
-            cached = self._ai_prompt_slot_cache.get(cache_key)
+            cache_key = (int(campaign["id"]), slot, str(campaign.get("updated_at") or ""))
             now_utc = datetime.now(timezone.utc)
+            self._ai_prompt_slot_cache = {key: value for key, value in self._ai_prompt_slot_cache.items() if value[0] > now_utc}
+            cached = self._ai_prompt_slot_cache.get(cache_key)
             runtime_model = self._ai_service.get_runtime_model("campaign_prompt")
             model = self._ai_service.get_model_display_name("campaign_prompt") or "unknown"
             provider = str(runtime_model).split(":", 1)[0] if runtime_model else None
@@ -729,6 +625,8 @@ class MessageSchedulerService:
                         resolved_prompt,
                         persona_system,
                     )
+                except AutomaticAiBlocked:
+                    raise
                 except Exception:  # noqa: BLE001
                     logger.exception("AI_PROMPT web generation failed, fallback to non-web")
                     text = await self._ai_service.ask_for_task("campaign_prompt", resolved_prompt, self._campaign_prompt_system_prompt())

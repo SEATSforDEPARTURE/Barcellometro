@@ -1266,10 +1266,10 @@ def publish_log(root, log_file, code, rc, tee_rc, *, owns_lock):
     say(f"📄 Log deploy salvato: {log_file}")
     if not owns_lock:
         return  # A concurrent attempt must not replace the active deploy's pair.
-    fallback = folder / f"{PREFIX}-deploy-latest.txt"
-    target = fallback
-    if code is not None and code.parent == folder and code.is_file():
-        target = code.with_suffix('.txt')
+    if code is None or code.parent != folder or not code.is_file():
+        say("⚠️ Nessuna snapshot CODE associabile; conservato il log storico")
+        return
+    target = code.with_suffix('.txt')
     with tempfile.NamedTemporaryFile(dir=folder, prefix='.deploy-log-', delete=False) as stream:
         temp = Path(stream.name)
     try:
@@ -1278,9 +1278,22 @@ def publish_log(root, log_file, code, rc, tee_rc, *, owns_lock):
         temp.replace(target)
     finally:
         temp.unlink(missing_ok=True)
-    if target != fallback and fallback.is_file():
+    fallback = folder / f"{PREFIX}-deploy-latest.txt"
+    if fallback.is_file():
         fallback.rename(log_file.parent / f"{PREFIX}-deploy-legacy-{stamp()}.txt")
     say(f"📄 Log associato al deploy concluso: {target}")
+
+
+def failure_code_snapshot(root, branch, code):
+    """Use a snapshot of the installed HEAD after rollback, never an old pair."""
+    head = git(root, "rev-parse", "HEAD").strip()
+    folder = root / "BM_snapshots"
+    if code is not None and code.parent == folder and code.is_file() and not code.with_suffix('.txt').exists():
+        with zipfile.ZipFile(code) as archive:
+            if archive.comment.decode("ascii", errors="replace") == head:
+                return code
+    say("📦 Snapshot CODE del commit operativo dopo il fallimento (non della patch rifiutata)")
+    return code_snapshot(root, branch or "detached", ref=head)
 
 
 class DeployInterrupted(KeyboardInterrupt):
@@ -1322,6 +1335,7 @@ def main():
     with (root / "BM_snapshots/.deploy.lock").open("a") as lock:
         owns_lock = False
         rc = 0
+        branch = None
         with capture_output(log_file) as tee:
             try:
                 say("== DEPLOY LOG START ==")
@@ -1353,6 +1367,13 @@ def main():
             except (Exception, KeyboardInterrupt) as exc:
                 rc = rc or getattr(exc, "exit_code", 130 if isinstance(exc, KeyboardInterrupt) else 1)
                 say(f"❌ DEPLOY/SNAPSHOT INTERROTTO: {exc}")
+                if owns_lock:
+                    previous_code, _capture_code = _capture_code, None
+                    try:
+                        _capture_code = failure_code_snapshot(root, branch, previous_code)
+                    except Exception as snapshot_exc:
+                        _capture_code = None
+                        say(f"⚠️ Snapshot CODE del fallimento non disponibile: {snapshot_exc}; conservato il log storico")
             finally:
                 timing("TOTAL", started)
         try:

@@ -178,13 +178,15 @@ class ChannelSummaryService:
                     if not await claim(self._database, "channel_summary_schedule", schedule):
                         continue
                     window = self._resolve_window_from_schedule(schedule, now_local=now_local)
-                    sent = await self.generate_and_send_for_channel(
-                        str(guild.id),
-                        channel_id,
-                        manual=False,
-                        window=window,
-                        embed_section=str(schedule.get("embed_section") or "").strip().lower() or None,
-                    )
+                    from app.services.automatic_ai import automatic_ai_scope
+                    with automatic_ai_scope("channel_summary", schedule_id, schedule.get("next_run_at") or schedule.get("publish_at"), schedule.get("updated_at")):
+                        sent = await self.generate_and_send_for_channel(
+                            str(guild.id),
+                            channel_id,
+                            manual=False,
+                            window=window,
+                            embed_section=str(schedule.get("embed_section") or "").strip().lower() or None,
+                        )
                     if sent:
                         await record_summary_sent(self._database, "channel_summary_schedule", schedule_id)
                         logger.info("channel_summary sent ok guild=%s channel=%s schedule_id=%s", guild.id, channel_id, schedule_id)

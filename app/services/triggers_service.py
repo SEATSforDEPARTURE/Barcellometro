@@ -133,7 +133,7 @@ class TriggerEngineService:
         self._entitlements = entitlements
         self._ai = ai_service
         self._community_insights = community_insights or CommunityInsightsService(ai_service)
-        self._climate_analysis = ClimateAnalysisService(ai_service)
+        self._climate_analysis = ClimateAnalysisService(ai_service, database=database)
         self._footer = FooterService(database)
         self._bot: discord.Client | None = None
         self._task: asyncio.Task[None] | None = None
@@ -934,6 +934,7 @@ class TriggerEngineService:
                 cfg=config,
                 window_start_ts=window_start.isoformat(),
                 window_end_ts=window_end.isoformat(),
+                automatic=reason != "manual_run",
             )
         raw_color = self._normalize_barcello_color(status.get("color"))
         if raw_color is None:
@@ -1190,6 +1191,7 @@ class TriggerEngineService:
         cfg: dict[str, Any],
         window_start_ts: str,
         window_end_ts: str,
+        automatic: bool = True,
     ) -> tuple[dict[str, object], list[str]]:
         analysis_cfg = cfg.get("analysis") if isinstance(cfg.get("analysis"), dict) else {}
         ai_enabled = bool(analysis_cfg.get("ai_fallback_enabled", False))
@@ -1216,6 +1218,7 @@ class TriggerEngineService:
         metrics_patch, contributors = await self._climate_analysis.analyze_window(
             rows=[row for row in rows if isinstance(row, dict)],
             max_ai_messages=int(analysis_cfg.get("max_ai_messages") or 4) if ai_enabled and self._ai.is_enabled() else 0,
+            automatic_scope=(guild_id, channel_id) if automatic else None,
         )
         if not metrics_patch:
             return status, []
@@ -2702,7 +2705,9 @@ class TriggerEngineService:
             if not messages:
                 continue
             heuristics = self._community_insights.extract_hobbies_from_messages(messages)
-            ai_extracted = await self._community_insights.extract_hobbies_ai(messages)
+            from app.services.automatic_ai import automatic_ai_scope
+            with automatic_ai_scope("insights", guild_id, channel_id, now.isoformat()):
+                ai_extracted = await self._community_insights.extract_hobbies_ai(messages)
             for entry in [*heuristics, *ai_extracted]:
                 if entry.get("hobby") and entry.get("source_message_id"):
                     await self._database.insert_user_hobby(

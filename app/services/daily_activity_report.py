@@ -300,7 +300,9 @@ class DailyActivityReportService:
                     quantity, unit = infer_rolling_window_request(start_dt, end_dt) if schedule_type == "ultimi" else (None, None)
                     window = ReportWindow(start_dt=start_dt, end_dt=end_dt, period_label=schedule_type,
                                           requested_quantity=quantity, requested_unit=unit)
-                    sent = await self._send_daily_report(guild_id=guild_id, mod_channel_id=target_channel_id, window=window)
+                    from app.services.automatic_ai import automatic_ai_scope
+                    with automatic_ai_scope("server_summary", row["id"], row.get("next_run_at") or row.get("publish_at"), row.get("updated_at")):
+                        sent = await self._send_daily_report(guild_id=guild_id, mod_channel_id=target_channel_id, window=window)
                     if sent:
                         await record_summary_sent(self._database, "server_summary_schedule", int(row["id"]))
                 except Exception:

@@ -511,3 +511,7 @@ The offline tests exercise five scenarios using the existing test-only SQLite
 executor; they do not establish PostgreSQL dialect compatibility. A successful
 real gate is required for deployment, and is not a substitute for functional
 checks against normal Discord traffic. No production migration is repeated.
+
+### BM-0017 — Automatic AI replay safety
+
+The active PostgreSQL runtime consumes message campaign slots atomically before generation or sending. A failed one-shot after consumption remains disabled and must be explicitly rescheduled; it is not automatically retried after an uncertain send or failed bookkeeping. Preflight skips remain eligible for a later attempt without calling AI. Existing scheduled summary/editorial claims are retained. Automatic climate analyses reserve a durable cache key before the provider call and reuse validated classifications; a failed write retains the attempt marker and prevents re-analysis for 24 hours. Guard records store digests/markers and climate classifications, not raw prompts. The shared automatic provider guard applies only inside scheduled/automatic scopes, limits concurrency and duplicate requests and backs off on repeated provider exceptions. See `PATCH_NOTES/BM-0017.md` for precise limits and failure semantics. Manual requests retain their normal behavior. This is not a permanent per-prompt deduplicator or a monetary spending cap.

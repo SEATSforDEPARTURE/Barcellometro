@@ -197,13 +197,15 @@ class CampaignContentService:
         for config in rows:
             if not await claim(self._database, "campaign_content_configs", config):
                 continue
-            service_type = str(config.get("service_type") or "").upper()
-            if service_type == "NEWS":
-                await self.execute_news_service(config)
-            elif service_type == "WEATHER":
-                await self.execute_weather_service(config)
-            elif service_type == "HOROSCOPE":
-                await self.execute_horoscope_service(config)
+            from app.services.automatic_ai import automatic_ai_scope
+            with automatic_ai_scope("campaign_content", config["id"], config.get("next_run_at"), config.get("updated_at")):
+                service_type = str(config.get("service_type") or "").upper()
+                if service_type == "NEWS":
+                    await self.execute_news_service(config)
+                elif service_type == "WEATHER":
+                    await self.execute_weather_service(config)
+                elif service_type == "HOROSCOPE":
+                    await self.execute_horoscope_service(config)
 
     async def execute_news_service(self, config: dict[str, Any]) -> None:
         config = dict(config)

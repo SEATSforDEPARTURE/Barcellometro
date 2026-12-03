@@ -320,17 +320,26 @@ def test_cli_log_exact_pair_rotation_and_failed_preflight(tmp_path):
     (repo / 'README.md').write_text('dirty')
     failure = run_cli(repo, '--snapshot', 'code')
     assert failure.returncode == 1
+    failed_code, = folder.glob('*-code-*.zip')
+    assert failed_code != code
+    failed_log = failed_code.with_suffix('.txt').read_text()
+    assert 'Esito deploy: FALLITO (exit code: 1)' in failed_log
+    assert 'Working tree non pulita' in failed_log
+    assert (folder / 'old_snapshots' / pair.name).read_text() == contents
+    with zipfile.ZipFile(failed_code) as archive:
+        assert archive.read('README.md') == b'base\n'
+        assert archive.comment.decode() == bm.git(repo, 'rev-parse', 'HEAD').strip()
     fallback = folder / 'Barcellometro-2.0-deploy-latest.txt'
-    assert 'Esito deploy: FALLITO (exit code: 1)' in fallback.read_text()
-    assert 'Working tree non pulita' in fallback.read_text()
-    assert pair.read_text() == contents
+    assert not fallback.exists()
     (repo / 'README.md').write_text('base\n')
+    fallback.write_text("legacy failure log")
     second = run_cli(repo, '--snapshot', 'code')
     assert second.returncode == 0, second.stdout + second.stderr
     archived = folder / 'old_snapshots' / code.name
     assert archived.is_file() and archived.with_suffix('.txt').read_text() == contents
     current, = folder.glob('*-code-*.zip')
     assert current != code and current.with_suffix('.txt').is_file()
+    assert (folder / 'old_snapshots' / failed_code.with_suffix('.txt').name).read_text() == failed_log
     assert not fallback.exists()
     assert len(list((folder / 'deploy_logs').glob('*.txt'))) == 4
 
@@ -817,14 +826,11 @@ esac
         assert events.read_text().splitlines() == ['stop', 'start']
         assert active_file.read_text().splitlines() == [bm.UNITS[0]]
         assert 'Esito deploy: FALLITO' in log
-        if kind == 'push_failure':
-            code, = log_folder.glob('*-code-*.zip')
-            with zipfile.ZipFile(code) as archive:
-                assert archive.comment.decode() == base
-            assert code.with_suffix('.txt').read_text() == log
-        else:
-            assert (log_folder / 'Barcellometro-2.0-deploy-latest.txt').is_file()
-            assert not list(log_folder.glob('*-code-*.zip'))
+        code, = log_folder.glob('*-code-*.zip')
+        with zipfile.ZipFile(code) as archive:
+            assert archive.comment.decode() == base
+        assert code.with_suffix('.txt').read_text() == log
+        assert not (log_folder / 'Barcellometro-2.0-deploy-latest.txt').exists()
     else:
         assert result.returncode == 0, result.stdout + result.stderr
         assert bm.git(repo, 'rev-parse', 'HEAD') == bm.git(remote, 'rev-parse', 'dev7.4')
@@ -911,3 +917,32 @@ def test_patch_archive_deploy_outcomes(tmp_path, monkeypatch, capsys, failure):
         assert bm.git(repo, "rev-parse", "HEAD").strip() == base
         if failure == "rollback":
             assert "Ripristino servizi incompleto" in str(caught.value)
+
+
+def test_failure_snapshot_replaces_rejected_candidate_and_preserves_old_pair(tmp_path, monkeypatch):
+    monkeypatch.setenv('BM_DISK_RESERVE_MB', '0')
+    repo = tmp_path / 'repo'
+    base = init(repo)
+    previous = bm.code_snapshot(repo, 'dev7.4')
+    previous.with_suffix('.txt').write_text('previous successful deploy')
+    (repo / 'README.md').write_text('candidate')
+    bm.git(repo, 'commit', '-am', 'candidate')
+    candidate = bm.code_snapshot(repo, 'dev7.4')
+    bm.git(repo, 'reset', '--hard', base)
+    restored = bm.failure_code_snapshot(repo, 'dev7.4', candidate)
+    assert restored != candidate
+    with zipfile.ZipFile(restored) as archive:
+        assert archive.comment.decode() == base
+    assert bm.failure_code_snapshot(repo, 'dev7.4', restored) == restored
+    assert (repo / 'BM_snapshots/old_snapshots' / previous.with_suffix('.txt').name).read_text() == 'previous successful deploy'
+
+
+def test_publish_log_without_code_never_creates_latest(tmp_path):
+    repo = tmp_path / 'repo'
+    init(repo)
+    folder = repo / 'BM_snapshots'
+    log = folder / 'deploy_logs/failed.txt'
+    log.write_text('snapshot failed')
+    bm.publish_log(repo, log, None, 1, 0, owns_lock=True)
+    assert 'Esito deploy: FALLITO' in log.read_text()
+    assert not (folder / 'Barcellometro-2.0-deploy-latest.txt').exists()

@@ -9,6 +9,7 @@ from openai import AsyncOpenAI
 from app.services.ai_backends.ollama_backend import OllamaBackend
 from app.services.ai_utils import parse_model_string
 from app.services.database import DatabaseService
+from app.services.automatic_ai import AutomaticProviderGuard, AutomaticAiBlocked, is_automatic_ai
 
 
 class AiService:
@@ -33,6 +34,7 @@ class AiService:
 
     def __init__(self, database: DatabaseService, api_key: str) -> None:
         self._database = database
+        self._automatic_guard = AutomaticProviderGuard(database)
         self._enabled = False
         self._api_key = api_key
         self._client: Optional[AsyncOpenAI] = None
@@ -129,22 +131,34 @@ class AiService:
         return messages
 
     async def _run_model(self, provider: str, model: str, system: str, prompt: str, timeout_seconds: float) -> Any:
-        if provider == "openai":
-            if self._client is None:
-                raise RuntimeError("Client OpenAI non inizializzato")
-            return await asyncio.wait_for(
-                self._client.responses.create(
-                    model=model,
-                    input=[
+        async def invoke():
+            if provider == "openai":
+                if self._client is None:
+                    raise RuntimeError("Client OpenAI non inizializzato")
+                client = self._client.with_options(max_retries=0) if is_automatic_ai() else self._client
+                return await asyncio.wait_for(
+                    client.responses.create(model=model, input=[
                         {"role": "system", "content": system or ""},
                         {"role": "user", "content": prompt},
-                    ],
-                ),
-                timeout=timeout_seconds,
-            )
-        if provider == "ollama":
-            return await self._ollama.generate_text(model, system, prompt, timeout_seconds)
-        raise RuntimeError(f"Provider non supportato: {provider}")
+                    ]), timeout=timeout_seconds)
+            if provider == "ollama":
+                return await self._ollama.generate_text(model, system, prompt, timeout_seconds)
+            raise RuntimeError(f"Provider non supportato: {provider}")
+        return await self._automatic_guard.run(provider, model, "text", (system, prompt), invoke)
+
+    async def _run_web_model(self, provider, model, system, prompt, messages, timeout_seconds):
+        async def invoke():
+            if provider == "openai":
+                if self._client is None:
+                    raise RuntimeError("Client OpenAI non inizializzato")
+                client = self._client.with_options(max_retries=0) if is_automatic_ai() else self._client
+                return await asyncio.wait_for(client.responses.create(
+                    model=model, input=messages, tools=[{"type": "web_search"}]), timeout=timeout_seconds)
+            if provider == "ollama":
+                return await self._ollama.generate_text(model, system, prompt, timeout_seconds)
+            raise RuntimeError(f"Provider non supportato: {provider}")
+        return await self._automatic_guard.run(provider, model, "web" if provider == "openai" else "text",
+            messages if provider == "openai" else (system, prompt), invoke)
 
     @staticmethod
     def _extract_text(result: Any) -> str:
@@ -193,6 +207,8 @@ class AiService:
             self._metrics["last_used_models"] = [model_cfg]
             text = self._extract_text(result)
             return text or None
+        except AutomaticAiBlocked:
+            raise
         except Exception as exc:
             fallback_cfg = self.get_fallback_model(task)
             if not fallback_cfg:
@@ -267,6 +283,8 @@ class AiService:
                 self._metrics["last_used_models"] = list(used_models)
                 return text
             self.logger.warning("[AI] task=%s model=%s validation_failed=true", task, model_cfg)
+        except AutomaticAiBlocked:
+            return None
         except Exception as exc:
             self.logger.warning("[AI] task=%s model=%s failed=%s", task, model_cfg, exc.__class__.__name__)
 
@@ -345,27 +363,15 @@ class AiService:
 
         try:
             self.logger.info("[AI] task=%s provider=%s model=%s web=true", task, provider, model)
-            if provider == "openai":
-                if self._client is None:
-                    raise RuntimeError("Client OpenAI non inizializzato")
-                result = await asyncio.wait_for(
-                    self._client.responses.create(
-                        model=model,
-                        input=messages,
-                        tools=[{"type": "web_search"}],
-                    ),
-                    timeout=effective_timeout,
-                )
-            elif provider == "ollama":
-                result = await self._ollama.generate_text(model, system, prompt, effective_timeout)
-            else:
-                raise RuntimeError(f"Provider non supportato: {provider}")
+            result = await self._run_web_model(provider, model, system, prompt, messages, effective_timeout)
 
             self._metrics["last_used_task"] = task
             self._metrics["last_used_model"] = model_cfg
             self._metrics["last_used_models"] = [model_cfg]
             text = self._extract_text(result)
             return text or None
+        except AutomaticAiBlocked:
+            raise
         except Exception as exc:
             fallback_cfg = self.get_fallback_model(task)
             if not fallback_cfg:
@@ -394,21 +400,7 @@ class AiService:
                 fallback_timeout,
             )
             self.logger.info("[AI] task=%s provider=%s model=%s web=true", task, provider_fb, model_fb)
-            if provider_fb == "openai":
-                if self._client is None:
-                    raise RuntimeError("Client OpenAI non inizializzato")
-                result = await asyncio.wait_for(
-                    self._client.responses.create(
-                        model=model_fb,
-                        input=messages,
-                        tools=[{"type": "web_search"}],
-                    ),
-                    timeout=fallback_timeout,
-                )
-            elif provider_fb == "ollama":
-                result = await self._ollama.generate_text(model_fb, system, prompt, fallback_timeout)
-            else:
-                raise RuntimeError(f"Provider non supportato: {provider_fb}")
+            result = await self._run_web_model(provider_fb, model_fb, system, prompt, messages, fallback_timeout)
 
             self._metrics["last_used_task"] = task
             self._metrics["last_used_model"] = fallback_cfg

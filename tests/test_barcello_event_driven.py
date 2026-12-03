@@ -512,7 +512,8 @@ def test_insights_loop_kept_in_polling_mode() -> None:
 def test_barcello_climate_ai_uses_dedicated_task_and_sets_footer_contributors() -> None:
     ai = Mock()
     ai.is_enabled = Mock(return_value=True)
-    ai.ask_for_task = AsyncMock(return_value='{"label":"directed_conflict","toxicity":0.7,"aggression":0.8,"directedness":0.9,"profanity":0.5,"venting":0.1,"calming":0.0,"conflict":0.88,"target_type":"user","confidence":0.92,"reason_code":"attack_with_target"}')
+    ai.ask_for_task_with_validator = AsyncMock(return_value='{"label":"directed_conflict","toxicity":0.7,"aggression":0.8,"directedness":0.9,"profanity":0.5,"venting":0.1,"calming":0.0,"conflict":0.88,"target_type":"user","confidence":0.92,"reason_code":"attack_with_target"}')
+    ai.ask_for_task = AsyncMock(side_effect=AssertionError("unvalidated retry must not run"))
     ai.get_runtime_model_contributors = Mock(return_value=["llama3.2", "gpt-4o-mini"])
     cfg = {
         "window_minutes": 60,
@@ -531,8 +532,10 @@ def test_barcello_climate_ai_uses_dedicated_task_and_sets_footer_contributors() 
     out = asyncio.run(service.run_barcello_trigger_now("1", "2", force_publish=True))
 
     assert out["notified"] is True
-    ai.ask_for_task.assert_awaited()
-    assert ai.ask_for_task.await_args.args[0] == "climate_analysis"
+    ai.ask_for_task_with_validator.assert_awaited()
+    assert ai.ask_for_task_with_validator.await_args.args[0] == "climate_analysis"
+    assert ai.ask_for_task_with_validator.await_args.kwargs["validator"](ai.ask_for_task_with_validator.return_value)
+    ai.ask_for_task.assert_not_awaited()
     meta = get_footer_meta(channel.sent[0])
     assert meta is not None
     assert meta.contributors == ["llama3.2", "gpt-4o-mini"]
