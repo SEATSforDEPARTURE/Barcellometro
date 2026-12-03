@@ -285,3 +285,148 @@ def test_memory_guard_before_spawn(tmp_path, monkeypatch):
     monkeypatch.setattr(bm, "test_memory", lambda: {"MemAvailable": 100})
     with pytest.raises(RuntimeError, match="RAM disponibile"):
         bm.test_candidate(tmp_path, tmp_path, tmp_path)
+
+
+def run_cli(repo, *args):
+    import os
+    import subprocess
+    import sys
+    return subprocess.run([sys.executable, str(Path(bm.__file__).resolve()), '--root', str(repo), *args],
+                          capture_output=True, text=True, timeout=30,
+                          env={**os.environ, 'BM_DISK_RESERVE_MB': '0', 'FOLLOW_LOGS': '0'})
+
+
+def test_cli_log_exact_pair_rotation_and_failed_preflight(tmp_path):
+    repo = tmp_path / 'repo'
+    init(repo)
+    folder = repo / 'BM_snapshots'
+    first = run_cli(repo, '--snapshot', 'code')
+    assert first.returncode == 0, first.stdout + first.stderr
+    code, = folder.glob('*-code-*.zip')
+    pair = code.with_suffix('.txt')
+    contents = pair.read_text()
+    assert f'✅ Snapshot CODE aggiornata: {code}' in contents
+    assert '== DEPLOY LOG START ==' in contents
+    assert '== DEPLOY LOG END ==' in contents
+    assert 'Esito deploy: RIUSCITO (exit code: 0)' in contents
+    assert '[deploy-timing] TOTAL:' in contents
+    assert pair.stat().st_mode & 0o077 == 0
+    assert len(list((folder / 'deploy_logs').glob('*.txt'))) == 1
+    (repo / 'README.md').write_text('dirty')
+    failure = run_cli(repo, '--snapshot', 'code')
+    assert failure.returncode == 1
+    fallback = folder / 'Barcellometro-2.0-deploy-latest.txt'
+    assert 'Esito deploy: FALLITO (exit code: 1)' in fallback.read_text()
+    assert 'Working tree non pulita' in fallback.read_text()
+    assert pair.read_text() == contents
+    (repo / 'README.md').write_text('base\n')
+    second = run_cli(repo, '--snapshot', 'code')
+    assert second.returncode == 0, second.stdout + second.stderr
+    archived = folder / 'old_snapshots' / code.name
+    assert archived.is_file() and archived.with_suffix('.txt').read_text() == contents
+    current, = folder.glob('*-code-*.zip')
+    assert current != code and current.with_suffix('.txt').is_file()
+    assert not fallback.exists()
+    assert len(list((folder / 'deploy_logs').glob('*.txt'))) == 4
+
+
+def test_contended_deploy_keeps_previous_pair_and_fallback(tmp_path):
+    import fcntl
+    repo = tmp_path / 'repo'
+    init(repo)
+    folder = repo / 'BM_snapshots'
+    fallback = folder / 'Barcellometro-2.0-deploy-latest.txt'
+    fallback.write_text('previous failure')
+    with (folder / '.deploy.lock').open('a') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        result = run_cli(repo, '--snapshot', 'code')
+        assert result.returncode == 75
+        assert not list(folder.glob('*-code-*.zip'))
+        assert fallback.read_text() == 'previous failure'
+        log, = (folder / 'deploy_logs').glob('*.txt')
+        assert 'exit code: 75' in log.read_text()
+
+
+def test_capture_includes_native_stdout_and_stderr(tmp_path):
+    import subprocess
+    import sys
+    log = tmp_path / 'test.txt'
+    script = f'''import sys, subprocess
+sys.path.insert(0, {str(Path(bm.__file__).resolve().parents[2])!r})
+from tools.maintenance.bm_deploy import capture_output
+from pathlib import Path
+with capture_output(Path({str(log)!r})) as tee:
+    print('python-output', flush=True)
+    subprocess.run(['sh', '-c', 'echo native-output; echo native-error >&2'], check=True)
+assert tee.returncode == 0
+print('outside', flush=True)
+'''
+    result = subprocess.run([sys.executable, '-c', script], capture_output=True, text=True, timeout=10)
+    assert result.returncode == 0, result.stderr
+    assert all(x in log.read_text() for x in ('python-output', 'native-output', 'native-error'))
+    assert 'outside' in result.stdout and 'outside' not in log.read_text()
+
+
+def test_prune_removes_matching_log_not_other_files(tmp_path):
+    import os
+    folder = tmp_path
+    old = folder / 'old_snapshots'
+    old.mkdir()
+    for i in range(31):
+        path = old / f'Barcellometro-2.0-dev7.4-code-{i:02}.zip'
+        path.touch()
+        path.with_suffix('.txt').touch()
+        os.utime(path, (100+i, 100+i))
+    other = old / 'notes.txt'
+    other.touch()
+    bm.prune_code(folder)
+    assert len(list(old.glob('*.zip'))) == 30
+    assert len(list(old.glob('*-code-*.txt'))) == 30
+    assert other.exists()
+
+
+def test_real_deploy_pairs_log_and_captures_git_output(tmp_path, monkeypatch):
+    import os
+    import shlex
+    import sys
+    repo = tmp_path / 'repo'
+    base = init(repo)
+    tests = repo / 'tests'
+    tests.mkdir()
+    (tests / 'test_smoke.py').write_text('def test_ok(): assert True\n')
+    (repo / '.gitignore').write_text((repo / '.gitignore').read_text() + '.venv/\n')
+    bm.git(repo, 'add', '.')
+    bm.git(repo, 'commit', '-m', 'suite')
+    remote = tmp_path / 'remote.git'
+    bm.run(['git', 'init', '--bare', remote])
+    bm.git(repo, 'remote', 'add', 'origin', str(remote))
+    bm.git(repo, 'push', '-u', 'origin', 'dev7.4')
+    python = repo / '.venv/bin/python'
+    python.parent.mkdir(parents=True)
+    python.write_text(f'#!/bin/sh\nexec {shlex.quote(sys.executable)} "$@"\n')
+    python.chmod(0o700)
+    fake = tmp_path / 'bin'
+    fake.mkdir()
+    ctl = fake / 'systemctl'
+    ctl.write_text('#!/bin/sh\necho inactive\n')
+    ctl.chmod(0o700)
+    monkeypatch.setenv('PATH', f'{fake}:{os.environ["PATH"]}')
+    monkeypatch.setenv('BM_MIN_RAM_MB', '1')
+    monkeypatch.setenv('TEST_MIN_AVAILABLE_MEMORY_MB', '1')
+    monkeypatch.setenv('TEST_BATCH_MIN_AVAILABLE_MEMORY_MB', '1')
+    monkeypatch.setenv('TEST_BATCH_MAX_WORKERS', '1')
+    with sqlite3.connect(repo / 'bot.sqlite') as db:
+        db.execute('CREATE TABLE x (a INTEGER)')
+    make_zip(repo / 'BM_patches/change.zip', {'README.md': 'new version\n'})
+    result = run_cli(repo, '--patch', 'change.zip')
+    assert result.returncode == 0, result.stdout + result.stderr
+    folder = repo / 'BM_snapshots'
+    code, = folder.glob('*-code-*.zip')
+    log = code.with_suffix('.txt').read_text()
+    assert 'Fast-forward' in log and '-> dev7.4' in log
+    assert '[batch-runner] PASS 1/1' in log
+    assert '✅ DEPLOY COMPLETATO' in log and 'Esito deploy: RIUSCITO' in log
+    assert 'LOG LIVE' not in log
+    assert bm.git(repo, 'rev-parse', 'HEAD') == bm.git(remote, 'rev-parse', 'dev7.4')
+    assert (repo / 'BM_patches/applied/change.zip').is_file()
+    assert bm.git(repo, 'status', '--porcelain') == ''

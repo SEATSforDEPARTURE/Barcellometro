@@ -45,3 +45,12 @@ sudo journalctl -u barcellometro@main -u barcellometro@worker1 -u barcellometro@
 ```
 
 Il controllo di avvio è limitato allo stato systemd dopo 8 secondi: non certifica la connessione Discord né il funzionamento applicativo.
+
+## Log deploy abbinato allo snapshot CODE (BM-0004)
+
+- Ogni esecuzione salva stdout/stderr (anche Git e pytest) in `BM_snapshots/deploy_logs/Barcellometro-2.0-deploy-<timestamp>-<id>.txt`, con intestazione, esito/exit code, HEAD e durata. File privati 0600. Il follow del journal resta fuori dalla cattura e dal lock.
+- Il TXT associato ha esattamente lo stem della CODE prodotta dall'esecuzione (es. `Barcellometro-2.0-dev7.4-code-20261203-084534-336353.zip` e `.txt`). Non si seleziona lo ZIP più recente dal disco. Se non è stata prodotta una CODE, si usa `Barcellometro-2.0-deploy-latest.txt`; i tentativi concorrenti scrivono soltanto il proprio storico. Quando è disponibile una nuova coppia, il precedente fallback viene conservato nello storico.
+- Lo stesso lock esistente protegge la rotazione ZIP/TXT e la pubblicazione atomica del TXT. I TXT seguono i relativi ZIP in `old_snapshots/` e nella retention di 30 archivi storici. Lo storico separato dei log rimane disponibile (nessuna cancellazione automatica).
+- Intestazioni, indicatori, righe `[batch-runner] START/PASS/FAIL` e `[deploy-timing]` seguono la presentazione OM. Ogni batch BM rimane un singolo file isolato; le uscite dei batch riusciti sono riassunte, i fail conservano il dettaglio pytest.
+- Il TXT può contenere dati locali, traceback o output di comandi: controllarlo prima di condividerlo. Interruzioni forzate del processo o del server possono lasciare un log storico incompleto. La cattura riguarda il deploy, non l'infinito journal dei bot.
+- Per acquisire già il log del primo deploy di BM-0004, usare il bootstrap temporaneo con il nuovo `deploy.sh` estratto dalla patch; altrimenti il vecchio processo non può catturare retroattivamente il proprio output. I successivi deploy usano il normale BAT.

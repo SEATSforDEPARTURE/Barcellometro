@@ -32,6 +32,7 @@ PATCH_FILES = {".gitignore", ".env.example", "README.md", "requirements.txt", "p
                "prompt.txt", "validate_embed_standards.py", "pyproject.toml"}
 SIDECARS = ("-wal", "-shm", "-journal")
 MAX_PATCH = 128 * 1024**2
+_capture_code = None
 
 
 def run(args, cwd=None, capture=False, **kwargs):
@@ -45,6 +46,14 @@ def git(root, *args, capture=True):
 
 def say(message):
     print(message, flush=True)
+
+
+def section(label):
+    say(f"\n== {label} ==")
+
+
+def timing(label, started):
+    say(f"[deploy-timing] {label}: {time.monotonic() - started:.2f}s")
 
 
 def code_allowed(name):
@@ -122,7 +131,7 @@ def load_patch(path, candidate, base):
 
 
 def setup(root):
-    for name in ("BM_patches", "BM_patches/applied", "BM_patches/failed", "BM_snapshots", "BM_snapshots/old_snapshots"):
+    for name in ("BM_patches", "BM_patches/applied", "BM_patches/failed", "BM_snapshots", "BM_snapshots/old_snapshots", "BM_snapshots/deploy_logs"):
         p = root / name
         if p.is_symlink():
             raise ValueError(f"Directory non sicura: {p}")
@@ -174,6 +183,7 @@ def verify_zip(path):
 
 
 def code_snapshot(root, branch, label="code", ref="HEAD"):
+    global _capture_code
     check_tree(root, ref)
     disk_guard(root)
     folder = root / "BM_snapshots"
@@ -191,9 +201,23 @@ def code_snapshot(root, branch, label="code", ref="HEAD"):
         archive = folder / "old_snapshots"
         for p in [*folder.glob(f"{PREFIX}-*-code-*.zip"), *folder.glob(f"{PREFIX}-code-*.zip")]:
             if p != final and p.is_file():
-                p.rename(archive / p.name)
+                companion = p.with_suffix('.txt')
+                destination = archive / p.name
+                n = 0
+                while destination.exists() or destination.with_suffix('.txt').exists():
+                    n += 1
+                    destination = archive / f"{p.stem}_{n}.zip"
+                p.rename(destination)
+                try:
+                    if companion.is_file():
+                        companion.rename(destination.with_suffix('.txt'))
+                except OSError:
+                    destination.rename(p)
+                    raise
+                say(f"📁 Snapshot precedente archiviata: {destination}")
         prune_code(folder)
-    say(f"Snapshot {label.upper()}: {final}")
+        _capture_code = final
+    say(f"✅ Snapshot {label.upper()} {'aggiornata' if label == 'code' else 'creata'}: {final}")
     return final
 
 
@@ -204,6 +228,7 @@ def prune_code(folder):
                    key=lambda p: p.stat().st_mtime, reverse=True)
     for p in paths[30:]:
         p.unlink()
+        p.with_suffix(".txt").unlink(missing_ok=True)
 
 
 def env_db(path):
@@ -254,7 +279,7 @@ def full_snapshot(root, branch, force=False):
     folder = root / "BM_snapshots"
     final = folder / f"{PREFIX}-{branch_name(branch)}-full.zip"
     if not force and final.exists() and time.time() - final.stat().st_mtime < 7 * 86400:
-        say(f"Snapshot FULL già recente: {final}")
+        say(f"✅ Snapshot FULL già recente: {final}")
         return final
     dbs = db_paths(root)
     files = []
@@ -313,7 +338,7 @@ def full_snapshot(root, branch, force=False):
         tmp.replace(final)
     finally:
         tmp.unlink(missing_ok=True)
-    say(f"Snapshot FULL privata: {final}")
+    say(f"✅ Snapshot FULL privata: {final}")
     return final
 
 
@@ -412,7 +437,8 @@ runpy.run_module('pytest', run_name='__main__')
     results = []
     peak = 0
     suite_start = time.monotonic()
-    say(f"== PYTEST PARALLELO | {len(tests)} file | max {opts['workers']} worker | RAM minima {opts['floor']} MiB ==")
+    section("🧪 TEST")
+    say(f"[batch-runner] {len(tests)} files, {len(tests)} batches (max {opts['workers']} workers; RAM minima {opts['floor']} MiB)")
     try:
         while pending or active_jobs:
             info = test_memory()
@@ -436,8 +462,20 @@ runpy.run_module('pytest', run_name='__main__')
                     continue
                 stop_worker(p)
                 job['log'].close()
-                say(f"== WORKER {slot} | TEST {job['index']}/{len(tests)}: {Path(job['file']).name} | {status} | {elapsed:.2f}s ==")
-                say(job['log_path'].read_text(errors='replace').rstrip())
+                outcome = 'PASS' if status == 'OK' else 'FAIL'
+                say(f"[batch-runner] {outcome} {job['index']}/{len(tests)} in {elapsed:.1f}s (worker {slot}, peak pytest RSS {job['peak_rss']} MiB) | TEST {job['index']}/{len(tests)}: {Path(job['file']).name}")
+                output = job['log_path'].read_text(errors='replace').rstrip()
+                if status != 'OK':
+                    say(output)
+                else:
+                    # OM-style compact success lines; retain pytest counts and
+                    # warning totals rather than printing every progress bar.
+                    plain = re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", output)
+                    summary = next((line.strip() for line in reversed(plain.splitlines())
+                                    if re.search(r"\b\d+ (?:passed|skipped|xfailed|xpassed)\b", line)
+                                    and " in " in line), "")
+                    if summary:
+                        say(f"[batch-runner] {summary}")
                 results.append({'file': job['file'], 'status': status, 'seconds': round(elapsed, 3), 'peak_rss_mb': job['peak_rss']})
                 shutil.rmtree(job['directory'])
                 del active_jobs[slot]
@@ -482,7 +520,7 @@ runpy.run_module('pytest', run_name='__main__')
                 active_jobs[slot] = {'process': p, 'file': test, 'index': index, 'started': time.monotonic(),
                                      'peak_rss': 0, 'directory': directory, 'log': log, 'log_path': log_path}
                 peak = max(peak, len(active_jobs))
-                say(f"[worker {slot}] START {index}/{len(tests)}: {test} | RAM disponibile {available} MiB")
+                say(f"[batch-runner] START {index}/{len(tests)} (1 file, {'EXCLUSIVE' if exclusive else 'parallel'}, workers={len(active_jobs)}, available={available} MiB) | worker {slot}: {test}")
                 if exclusive:
                     break
             if active_jobs:
@@ -498,6 +536,9 @@ runpy.run_module('pytest', run_name='__main__')
         say(f'FAIL: {result["file"]} ({result["status"]})')
     if failures or len(results) != len(tests):
         raise RuntimeError(f'Suite fallita: {len(failures)} file su {len(tests)}; deploy bloccato')
+    say(f"[batch-runner] ALL {len(tests)} batches passed ({len(tests)} files)")
+    say("✅ TEST PASSATI")
+    timing("pytest-complete", suite_start)
     report.parent.mkdir(exist_ok=True)
     with tempfile.NamedTemporaryFile(mode='w', dir=report.parent, delete=False) as stream:
         tmp_report = Path(stream.name)
@@ -531,6 +572,7 @@ def deploy(root, branch, args):
         raise RuntimeError("Servizio legacy attivo: verificare prima del deploy")
     old = git(root, "rev-parse", "HEAD").strip()
     patch = pick_patch(root, args.patch)
+    section("📥 GIT PULL / FETCH")
     git(root, "fetch", "origin", capture=False)
     remote = git(root, "rev-parse", f"origin/{branch}").strip()
     git(root, "merge-base", "--is-ancestor", old, remote)
@@ -538,11 +580,14 @@ def deploy(root, branch, args):
     disk_guard(root, 128*1024**2)
     disk_guard(Path(tempfile.gettempdir()), 256*1024**2)
     memory_guard()
+    say("✅ Controlli repository, disco e RAM superati")
     with tempfile.TemporaryDirectory(prefix="bm-deploy-") as temp:
         temporary = Path(temp)
         candidate = temporary / "candidate"
         git(root, "worktree", "add", "--detach", str(candidate), remote, capture=False)
         try:
+            section("📦 APPLY PATCH ZIP")
+            say(patch.name if patch else "Nessuna patch ZIP in attesa")
             if patch:
                 load_patch(patch, candidate, remote)
             git(candidate, "add", "-A", capture=False)
@@ -560,20 +605,30 @@ def deploy(root, branch, args):
             try:
                 if initial or desired:
                     run(["sudo", "-v"])
+                section("🛑 STOP SERVICE PRE-UPDATE")
+                say(", ".join(initial) or "Servizi già spenti")
                 service("stop", initial)
                 if any(active(u) for u in UNITS) or active(LEGACY_UNIT):
                     raise RuntimeError("Servizi Barcellometro non tutti arrestati")
+                section("🗜️ PROJECT SNAPSHOT ZIP")
+                snapshot_started = time.monotonic()
                 before = code_snapshot(root, branch, "before")
                 before.rename(root / "BM_snapshots/old_snapshots" / before.name)
                 full_snapshot(root, branch)
+                section("📥 AGGIORNAMENTO REPOSITORY")
                 git(root, "merge", "--ff-only", "--no-overwrite-ignore", new, capture=False)
+                say("✅ REPOSITORY AGGIORNATO")
                 # Verify candidate code snapshot before publishing; do not rotate current CODE until success.
+                section("🗜️ PROJECT SNAPSHOT CODE")
                 code_snapshot(root, branch)
+                timing("snapshot-and-update", snapshot_started)
                 if new != remote:
+                    section("📤 GIT PUSH")
                     git(root, "push", "origin", f"{new}:refs/heads/{branch}", capture=False)
                 published = True
             except BaseException:
                 if not published:
+                    section("♻️ RIPRISTINO SERVICE / REPOSITORY")
                     try:
                         if git(root, "rev-parse", "HEAD").strip() == new and new != old:
                             git(root, "reset", "--keep", old, capture=False)
@@ -593,18 +648,90 @@ def deploy(root, branch, args):
                         destination = destination.with_name(f"{stamp()}-{patch.name}")
                     patch.rename(destination)
             finally:
+                section("▶️ START SERVICE")
+                say(", ".join(desired) or "Servizi lasciati spenti")
                 service("start", desired)
             if desired:
+                section("🩺 HEALTHCHECK")
                 time.sleep(8)
                 if not all(healthy(u) for u in desired):
                     raise RuntimeError("Versione pubblicata, avvio non riuscito: controllare journalctl; nessun rollback DB automatico")
-            say(f"DEPLOY OK: {old[:12]} -> {new[:12]} | servizi: {', '.join(desired) or 'lasciati spenti'}")
+            section("📜 STATUS")
+            say(f"✅ DEPLOY OK: {old[:12]} -> {new[:12]} | servizi: {', '.join(desired) or 'lasciati spenti'}")
+            say("✅ DEPLOY COMPLETATO")
             return desired
         finally:
             git(root, "worktree", "remove", "--force", str(candidate), capture=False)
 
 
+@contextlib.contextmanager
+def capture_output(log_file):
+    """Capture native subprocesses as well as Python; keep stdin for sudo.
+
+    tee owns the log descriptor and ignores Ctrl+C; restore terminal streams
+    before waiting, so the log is closed before final publication.
+    """
+    sys.stdout.flush()
+    sys.stderr.flush()
+    out, err = os.dup(1), os.dup(2)
+    process = None
+    try:
+        process = subprocess.Popen(["tee", "-i", "--output-error=warn", "-a", "--", str(log_file)],
+                                   stdin=subprocess.PIPE, stdout=out, stderr=err, start_new_session=True)
+        try:
+            os.dup2(process.stdin.fileno(), 1)
+            os.dup2(process.stdin.fileno(), 2)
+            process.stdin.close()
+            yield process
+        finally:
+            sys.stdout.flush()
+            sys.stderr.flush()
+            os.dup2(out, 1)
+            os.dup2(err, 2)
+            if process.stdin and not process.stdin.closed:
+                process.stdin.close()
+            process.wait()
+    finally:
+        os.close(out)
+        os.close(err)
+
+
+def publish_log(root, log_file, code, rc, tee_rc, *, owns_lock):
+    """Publish the exact ZIP/TXT pair under the same lock as rotation."""
+    folder = root / "BM_snapshots"
+    try:
+        head = git(root, "rev-parse", "--short", "HEAD").strip()
+    except Exception:
+        head = "non disponibile"
+    footer = (f"\n== DEPLOY LOG END ==\nFine acquisizione: {dt.datetime.now().astimezone().isoformat()}\n"
+              f"Esito deploy: {'RIUSCITO' if rc == 0 else 'FALLITO'} (exit code: {rc})\n"
+              f"HEAD al termine acquisizione: {head}\nAcquisizione output: exit code {tee_rc}\n")
+    with log_file.open("a", encoding="utf-8") as stream:
+        stream.write(footer)
+    say(footer.rstrip())
+    say(f"📄 Log deploy salvato: {log_file}")
+    if not owns_lock:
+        return  # A concurrent attempt must not replace the active deploy's pair.
+    fallback = folder / f"{PREFIX}-deploy-latest.txt"
+    target = fallback
+    if code is not None and code.parent == folder and code.is_file():
+        target = code.with_suffix('.txt')
+    with tempfile.NamedTemporaryFile(dir=folder, prefix='.deploy-log-', delete=False) as stream:
+        temp = Path(stream.name)
+    try:
+        shutil.copyfile(log_file, temp)
+        temp.chmod(0o600)
+        temp.replace(target)
+    finally:
+        temp.unlink(missing_ok=True)
+    if target != fallback and fallback.is_file():
+        fallback.rename(log_file.parent / f"{PREFIX}-deploy-legacy-{stamp()}.txt")
+    say(f"📄 Log associato al deploy concluso: {target}")
+
+
 def main():
+    global _capture_code
+    _capture_code = None
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, required=True)
     parser.add_argument("--patch")
@@ -615,36 +742,71 @@ def main():
     os.umask(0o077)
     if Path(git(root, "rev-parse", "--show-toplevel").strip()) != root:
         raise ValueError("Directory progetto errata")
-    branch = git(root, "symbolic-ref", "--short", "HEAD").strip()
     setup(root)
     started = time.monotonic()
     desired = ()
+    log_dir = root / "BM_snapshots/deploy_logs"
+    with tempfile.NamedTemporaryFile(dir=log_dir, prefix=f"{PREFIX}-deploy-{stamp()}-", suffix=".txt", delete=False) as stream:
+        log_file = Path(stream.name)
     with (root / "BM_snapshots/.deploy.lock").open("a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        if args.snapshot:
-            if git(root, "status", "--porcelain").strip():
-                raise RuntimeError("Working tree non pulita: snapshot bloccato")
-            if args.patch or args.start:
-                parser.error("--snapshot non combinabile con --patch o --start")
-            if args.snapshot in ("code", "both"):
-                code_snapshot(root, branch)
-            if args.snapshot in ("full", "both"):
-                full_snapshot(root, branch, force=True)
-        else:
-            desired = deploy(root, branch, args)
-    say(f"[deploy-timing] TOTAL: {time.monotonic() - started:.2f}s")
-    # Journal following is outside the lock and not part of the deployment gate.
+        owns_lock = False
+        rc = 0
+        with capture_output(log_file) as tee:
+            try:
+                say("== DEPLOY LOG START ==")
+                say(f"Inizio acquisizione: {dt.datetime.now().astimezone().isoformat()}")
+                say(f"File log: {log_file}")
+                try:
+                    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    owns_lock = True
+                except BlockingIOError:
+                    rc = 75
+                    raise RuntimeError("Esiste già un deploy Barcellometro in corso")
+                section("🚀 DEPLOY START" if not args.snapshot else "🗜️ PROJECT SNAPSHOT ZIP")
+                branch = git(root, "symbolic-ref", "--short", "HEAD").strip()
+                say(f"Project: {root}")
+                say(f"Service: {', '.join(UNITS)}")
+                say(f"Branch: {branch} | HEAD: {git(root, 'rev-parse', '--short', 'HEAD').strip()}")
+                if args.snapshot:
+                    if git(root, "status", "--porcelain").strip():
+                        raise RuntimeError("Working tree non pulita: snapshot bloccato")
+                    if args.patch or args.start:
+                        raise ValueError("--snapshot non combinabile con --patch o --start")
+                    if args.snapshot in ("code", "both"):
+                        code_snapshot(root, branch)
+                    if args.snapshot in ("full", "both"):
+                        full_snapshot(root, branch, force=True)
+                else:
+                    desired = deploy(root, branch, args)
+            except (Exception, KeyboardInterrupt) as exc:
+                rc = rc or (130 if isinstance(exc, KeyboardInterrupt) else 1)
+                say(f"❌ DEPLOY/SNAPSHOT INTERROTTO: {exc}")
+            finally:
+                timing("TOTAL", started)
+        try:
+            publish_log(root, log_file, _capture_code, rc, tee.returncode, owns_lock=owns_lock)
+        except Exception as exc:
+            say(f"❌ Salvataggio finale del log fallito: {exc} | storico: {log_file}")
+            rc = rc or 1
+        if tee.returncode:
+            say(f"⚠️ Acquisizione log non completa (tee exit {tee.returncode})")
+            rc = rc or 1
+    if rc:
+        return rc
+    # Journal following is outside both lock and finite deploy log.
     if desired and os.environ.get("FOLLOW_LOGS", "1") == "1":
-        say("== LOG LIVE BARCELLOMETRO == (Ctrl+C per uscire)")
+        section("📜 LOG LIVE")
+        say("Ctrl+C per uscire")
         try:
             subprocess.run(["sudo", "journalctl", *[x for u in desired for x in ("-u", u)], "--lines=20", "--follow"], check=False)
         except KeyboardInterrupt:
             pass
+    return 0
 
 
 if __name__ == "__main__":
     try:
-        main()
+        sys.exit(main())
     except (Exception, KeyboardInterrupt) as exc:
-        say(f"DEPLOY/SNAPSHOT INTERROTTO: {exc}")
+        say(f"❌ DEPLOY/SNAPSHOT INTERROTTO: {exc}")
         sys.exit(1)
