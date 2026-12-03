@@ -12,9 +12,11 @@ from tools.maintenance.bm_sqlite_inventory import inventory
 
 
 def test_configuration_and_pool_defaults():
-    assert DatabaseConfig.from_env({}).backend == 'sqlite'
-    assert DatabaseConfig.from_env({}).pool_max == 3
-    assert DatabaseConfig.from_env({}, instance_mode='worker1').pool_max == 2
+    with pytest.raises(ValueError, match='BM_POSTGRES_DSN'):
+        DatabaseConfig.from_env({})
+    assert DatabaseConfig.from_env({'BM_POSTGRES_DSN': 'fixture'}).backend == 'postgresql'
+    assert DatabaseConfig.from_env({'BM_POSTGRES_DSN': 'fixture'}).pool_max == 3
+    assert DatabaseConfig.from_env({'BM_POSTGRES_DSN': 'fixture'}, instance_mode='worker1').pool_max == 2
     c = DatabaseConfig.from_env({'BM_DB_BACKEND': 'postgresql', 'BM_POSTGRES_DSN': 'secret-dsn'})
     assert 'secret-dsn' not in repr(c)
 
@@ -30,7 +32,7 @@ def test_configuration_and_pool_defaults():
 ])
 def test_invalid_config(env):
     with pytest.raises(ValueError):
-        DatabaseConfig.from_env(env)
+        DatabaseConfig.from_env({**({'BM_POSTGRES_DSN':'fixture'} if env != {'BM_DB_BACKEND':'postgresql'} else {}), **env})
 
 
 def test_live_config_refuses_sqlite_and_early_cutover(monkeypatch, tmp_path):
@@ -41,7 +43,7 @@ def test_live_config_refuses_sqlite_and_early_cutover(monkeypatch, tmp_path):
     monkeypatch.setenv('INSTANCE_MODE', 'worker2')
     with pytest.raises(RuntimeError, match='SQLite startup blocked'):
         load_config()
-    assert DatabaseConfig.from_env({}, instance_mode='worker2').pool_max == 2
+    assert DatabaseConfig.from_env({'BM_POSTGRES_DSN': 'fixture'}, instance_mode='worker2').pool_max == 2
     monkeypatch.setenv('BM_DB_BACKEND', 'postgresql')
     monkeypatch.setenv('BM_POSTGRES_DSN', 'secret-dsn')
     with pytest.raises(RuntimeError, match='No SQLite fallback'):

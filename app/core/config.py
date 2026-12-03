@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 import os
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 from dotenv import load_dotenv
 
@@ -30,7 +30,7 @@ class AppConfig:
     name_policy_text_show_names_always: bool
     name_policy_voice_show_names_for_chat_messages: bool
     name_policy_voice_show_names_for_voice_transcripts_when_green_only: bool
-    database: DatabaseConfig = field(default_factory=DatabaseConfig)
+    database: DatabaseConfig
 
 
 def load_config() -> AppConfig:

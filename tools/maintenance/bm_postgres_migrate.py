@@ -134,7 +134,7 @@ def reserve_guard(path):
 
 
 def preflight_source(root, tmp):
-    require(deploy.postgres_backup_target(root) is None,
+    require(deploy.postgres_backup_target(root, legacy_recovery=True) is None,
             'Rehearsal requires all configured instances to still use SQLite')
     paths = deploy.db_paths(root)
     require(len(paths) == 1, 'Instances must share one SQLite source')

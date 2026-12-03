@@ -1931,8 +1931,8 @@ class PostgresRepository(PostgresDatabase):
     async def record_inactivity_history(self, rows: list[tuple[str, str, str, str, str]]) -> None:
         """Persist metadata, not content; insert-only and safe to replay.
 
-        Use at most 100 records per SQL statement (500 bind parameters), so
-        SQLite versions with the original 999-parameter limit also work.
+        Use at most 100 records per SQL statement (500 bind parameters) to
+        bound the size of each native PostgreSQL statement.
         """
         for start in range(0, len(rows), 100):
             batch = rows[start:start + 100]

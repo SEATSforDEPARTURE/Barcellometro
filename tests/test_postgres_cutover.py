@@ -52,7 +52,7 @@ def test_dedicated_target_only(bad):
 def test_pending_fences_both_backends(tmp_path,phase):
     c.write_json(tmp_path/gate.STATE_FILE,state(phase))
     with pytest.raises(RuntimeError,match='SQLite startup blocked'):
-        create_live_repository(DatabaseConfig())
+        create_live_repository(DatabaseConfig(backend='sqlite'))
     with pytest.raises(RuntimeError,match='not enabled'):
         create_live_repository(DatabaseConfig(backend='postgresql',postgres_dsn=DSN))
     with pytest.raises(RuntimeError,match='Cutover'):
@@ -66,7 +66,7 @@ def test_active_config_is_exact_and_no_fallback(tmp_path,monkeypatch):
     c.write_json(tmp_path/gate.STATE_FILE,state())
     assert isinstance(create_live_repository(pg),PostgresRepository)
     with pytest.raises(RuntimeError,match='SQLite startup blocked'):
-        create_live_repository(DatabaseConfig())
+        create_live_repository(DatabaseConfig(backend='sqlite'))
     with pytest.raises(RuntimeError,match='not enabled'):
         create_live_repository(DatabaseConfig(backend='postgresql',postgres_dsn=DSN.replace('test','other')))
     monkeypatch.setenv('PGHOSTADDR','192.0.2.1')
@@ -197,7 +197,7 @@ def test_failed_dump_blocks_startup_and_abort_restores(fake_cutover,monkeypatch)
     c.abort(root)
     assert gate.read_state(root) is None
     assert all((root/n).read_bytes()==original for n in c.INSTANCES)
-    assert deploy.postgres_backup_target(root) is None
+    assert deploy.postgres_backup_target(root, legacy_recovery=True) is None
 
 
 @pytest.mark.parametrize('damage',['dump','env','source'])

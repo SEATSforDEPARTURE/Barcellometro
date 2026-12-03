@@ -28,8 +28,8 @@ Le ZIP patch hanno i file relativi alla root del repository, senza cartella wrap
 ## Snapshot e protezione dati
 
 - CODE: nome timestampato con branch; la precedente passa in `BM_snapshots/old_snapshots/`. Conservazione automatica delle ultime 30 CODE/pre-deploy storiche. Verifica CRC e controllo dei percorsi Git; non è uno scanner universale di credenziali hardcoded.
-- FULL: una copia stabile per branch, aggiornata al deploy se assente o più vecchia di 7 giorni; una copia recente non viene rigenerata per ogni patch. Creazione preventiva (prima del cambio versione), sostituzione atomica dopo verifica CRC. Contiene dati locali, configurazioni reali, dipendenze congelate e unità systemd base leggibili. È privata (0600), non va caricata su GitHub o condivisa. La FULL non è una copia del sistema operativo e non include `.venv`, `.git`, cache, patch/snapshot, risorse o configurazioni esterne al progetto, né i drop-in systemd. Il ripristino è manuale e va collaudato su una directory separata prima della produzione.
-- I database SQLite configurati tramite `DB_PATH` dei tre file env (o default) devono essere interni al progetto; per ogni DB non vuoto si usa `sqlite3.Connection.backup`, con `quick_check` e senza archiviare WAL/SHM già incorporati. Eventuali database esterni o sidecar sconosciuti bloccano la FULL. Le FULL manuali con bot attivo garantiscono la coerenza di ogni DB SQLite, non una transazione unica tra DB e altri file.
+- FULL: una copia stabile per branch, aggiornata al deploy se assente, incompatibile o più vecchia di 24 ore; una copia recente non viene rigenerata per ogni patch. Creazione preventiva (prima del cambio versione), sostituzione atomica dopo verifica CRC. Contiene dati locali, configurazioni reali, dipendenze congelate e unità systemd base leggibili. È privata (0600), non va caricata su GitHub o condivisa. La FULL non è una copia del sistema operativo e non include `.venv`, `.git`, cache, patch/snapshot, risorse o configurazioni esterne al progetto, né i drop-in systemd. Il ripristino è manuale e va collaudato su una directory separata prima della produzione.
+- PostgreSQL è obbligatorio per la FULL: dump custom verificato e manifest. Eventuali vecchi archivi SQLite presenti nel progetto vengono copiati coerentemente tramite Backup API, non selezionati come backend. I sidecar sconosciuti bloccano la FULL; nessun archivio storico viene cancellato.
 - Riserva disco predefinita 4096 MiB (`BM_DISK_RESERVE_MB`), RAM minima disponibile 1024 MiB (`BM_MIN_RAM_MB`), timeout per batch 1800 s (`TEST_BATCH_TIMEOUT_SECONDS`, override `BM_TEST_TIMEOUT_SEC`). Una FULL non riuscita blocca il deploy quando richiesta. Nessun timer installato; la cadenza si verifica al deploy.
 
 ## Sequenza e recupero
@@ -66,7 +66,7 @@ Per usare la nuova sequenza già nel deploy che installa BM-0006, estrarre tempo
 
 Il deploy non esegue `sudo -v`: usa `sudo -n -- /usr/bin/systemctl` per stop/start e `sudo -n -- /usr/bin/journalctl` per il follow. Richiede autorizzazioni NOPASSWD già configurate per tali comandi (almeno le azioni e le unità necessarie). Se mancano, stop/start falliscono senza chiedere una password; resta valido il recupero dei servizi precedentemente attivi. Il follow del journal è separato dall'esito del deploy. Non modifica sudoers, le unità systemd o le credenziali SSH.
 
-## Famiglie pytest e standardizzazione degli stub (BM-0008)
+## Famiglie pytest e standardizzazione degli stub (storico BM-0008; superato da BM-0024)
 
 - Il manifest v2 mantiene il pool originale con hash dei file e aggiunge famiglie ordinate, distinte per dipendenze condivise (SQLite fittizio, AI offline, helper puri, SQLite reale, campagne, comandi embed, renderer e riepiloghi). Ogni famiglia è un singolo processo pytest, non una sequenza di subprocess per file. Le famiglie non si mescolano fra loro. La priorità dei batch resta basata sulle durate storiche.
 - Gli stub SQLite duplicati dei test di moderazione, eventi membri e greetings usano ora `tests/_sqlite_stub.py`; i test AI/editoriali usano `tests/_ai_test_dependencies.py`. Rimossi stub SQLite incompleti non necessari nei test unitari con database fittizio. I test che verificano aiosqlite reale sono in una famiglia separata. Nessuna modifica al codice applicativo.
@@ -84,14 +84,18 @@ Il deploy non esegue `sudo -v`: usa `sudo -n -- /usr/bin/systemctl` per stop/sta
 - Su fallimento prima della pubblicazione resta il recupero del repository e delle sole istanze inizialmente attive; le interruzioni intercettate dal supervisore sono inoltrate al processo candidato prima di pulire la worktree. Rimangono i limiti relativi a SIGKILL, perdita di alimentazione e push con esito remoto ambiguo. Non eseguire patch non fidate: la pipeline candidata è codice eseguibile con gli stessi privilegi del deploy.
 - Per installare BM-0009 con il nuovo meccanismo già disponibile, usare un ultimo bootstrap temporaneo con `BM_PROJECT_DIR` e il nuovo `deploy.sh` dalla patch; il BAT non cambia. I deploy successivi non richiedono bootstrap per modifiche compatibili al runner o alla fase candidata. Gli aggiornamenti della supervisione o del protocollo devono invece essere valutati come sopra.
 
-### PostgreSQL preparation (BM-0012)
+### PostgreSQL operativo (BM-0024)
 
-While the live database is SQLite, the native PostgreSQL test gate is optional:
-`FOLLOW_LOGS=0 BM_POSTGRES_TEST_GATE=1 ./deploy.sh --start`. It uses the candidate
-code in a new private cluster, before publication, and tests pg_dump/pg_restore
-with synthetic data. When all instances eventually use PostgreSQL, this gate
-is mandatory and FULL includes a private custom-format dump. Mixed backends
-are rejected; no connection to Overlay Manager. PostgreSQL FULL reuse is 24h
-versus seven days for SQLite. `./deploy.sh --snapshot full` forces a new FULL
-without a deploy. See `docs/postgresql_migration.md` for the supported local DSN
-contract, backup limits and remaining migration/restore steps.
+Il deploy richiede una configurazione PostgreSQL comune alle tre istanze e lo
+stato attivo del cutover. Il gate PostgreSQL è sempre obbligatorio, anche se
+`BM_POSTGRES_TEST_GATE=0` è ancora presente nella shell. Il cluster dei test è
+privato, con dati sintetici, senza credenziali operative e senza accesso a Overlay
+Manager. La FULL contiene un dump PostgreSQL in formato custom; una FULL SQLite
+storica non viene riutilizzata come backup operativo. I vecchi file SQLite possono
+essere inclusi solo come copie storiche coerenti. La FULL PostgreSQL si riutilizza
+per massimo 24 ore; `./deploy.sh --snapshot full` forza una nuova FULL.
+
+BM-0024 riqualifica i raggruppamenti tramite hash dei test/helper correnti e i
+conteggi del deploy BM-0023. Le famiglie proposte sono soggette al gate reale del
+VPS: nessun test fallito o mancante viene ignorato. I 116 test nativi nei 22 moduli
+restano separati nel cluster isolato. Nessun cambio a limiti RAM, rollback o log.

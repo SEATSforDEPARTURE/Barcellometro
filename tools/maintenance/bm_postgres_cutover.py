@@ -364,7 +364,7 @@ def abort(root):
         originals[name] = path.read_bytes()
     for name, raw in originals.items():
         atomic_write(root / name, raw)
-    require(deploy.postgres_backup_target(root) is None, 'Original SQLite configuration not restored')
+    require(deploy.postgres_backup_target(root, legacy_recovery=True) is None, 'Original SQLite configuration not restored')
     ensure_stopped()
     (root / STATE_FILE).unlink()
     sync_dir(root)

@@ -1,11 +1,19 @@
 # PostgreSQL migration — historical rollout and current operation
 
-**Current state (BM-0020):** the Discord runtime accepts PostgreSQL only.
-The old SQLite startup path is removed, even if the local cutover marker is
-missing. Earlier sections are historical patch notes, not current configuration
-instructions. SQLite data, test fixtures and migration/backup tools are retained.
-If a pre-activation cutover is aborted on an older deployment, the historical
-SQLite release must be used; never revert to SQLite after PostgreSQL writes.
+**Current state (BM-0024):** PostgreSQL is the only supported runtime and deploy
+backend. `BM_DB_BACKEND` defaults to `postgresql`; `BM_POSTGRES_DSN` is required.
+Use the private DSN matching the active cutover state and receipt in each instance
+file. The ordinary deploy requires the active cutover marker, a valid common
+PostgreSQL target, and always runs the native PostgreSQL test gate. FULL requires
+a PostgreSQL dump; no SQLite-only FULL can satisfy it. Existing historical SQLite
+files remain recoverable and may be included in FULL using a consistent archival
+copy. No data is deleted. Explicit legacy recovery tools retain source detection;
+never revert to SQLite after PostgreSQL writes. `DB_PATH` is only a historical
+migration input. The old repository, aiosqlite dependency, and SQLite functional
+test adapters are removed. Native regression tests use the isolated PostgreSQL
+cluster. Earlier sections below are historical patch notes, **not current setup
+instructions**. For an interrupted pre-activation cutover on an older deployment,
+use the corresponding historical release, not the current runtime.
 
 ## BM-0010 (foundation)
 

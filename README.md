@@ -33,9 +33,8 @@ Per i dettagli operativi sui config centralizzati vedi `settings/README.md`.
 
 - `DISCORD_TOKEN`: token del bot.
 - `GUILD_ID`: ID della guild su cui sincronizzare i comandi.
-- `BM_DB_BACKEND`: `postgresql` (obbligatorio per il bot).
+- `BM_DB_BACKEND`: `postgresql` (default e unico backend operativo).
 - `BM_POSTGRES_DSN`: DSN privata del database PostgreSQL dedicato; non condividere.
-- `DB_PATH`: solo strumenti storici di migrazione/backup SQLite, non utilizzato dal bot.
 - `DEFAULT_RETENTION_DAYS`: giorni di retention iniziali.
 - `IGNORE_BOTS`: ignora messaggi bot.
 - `LOG_LEVEL`: livello di logging.
@@ -358,9 +357,9 @@ Il validator stampa un report per file e termina con exit code diverso da zero s
 Esempi di query:
 
 ```bash
-sqlite3 bot.sqlite "SELECT COUNT(*) FROM messages;"
-sqlite3 bot.sqlite "SELECT channel_id, enabled FROM channels;"
-sqlite3 bot.sqlite "SELECT * FROM events ORDER BY ts DESC LIMIT 5;"
+sudo -u postgres psql -X -d barcellometro -c "SELECT COUNT(*) FROM messages;"
+sudo -u postgres psql -X -d barcellometro -c "SELECT channel_id, enabled FROM channels;"
+sudo -u postgres psql -X -d barcellometro -c "SELECT id, ts FROM events ORDER BY ts DESC LIMIT 5;"
 ```
 
 ## Architettura

@@ -247,7 +247,7 @@ def test_source_preflight_refuses_mixed_and_multiple_databases(tmp_path,monkeypa
     from types import SimpleNamespace
     source=tmp_path/'bot.sqlite'
     source.write_bytes(b'fixture')
-    monkeypatch.setattr(m.deploy,'postgres_backup_target',lambda root: None)
+    monkeypatch.setattr(m.deploy,'postgres_backup_target',lambda root, **kwargs: None)
     monkeypatch.setattr(m.deploy,'db_paths',lambda root: {source})
     monkeypatch.setattr(m.shutil,'disk_usage',lambda path:SimpleNamespace(free=20*m.GIB))
     assert m.preflight_source(tmp_path,tmp_path)[0]==source
@@ -258,6 +258,6 @@ def test_source_preflight_refuses_mixed_and_multiple_databases(tmp_path,monkeypa
     monkeypatch.setattr(m.shutil,'disk_usage',lambda path:SimpleNamespace(free=m.GIB))
     with pytest.raises(m.MigrationError,match='Insufficient temporary disk'):
         m.preflight_source(tmp_path,tmp_path)
-    monkeypatch.setattr(m.deploy,'postgres_backup_target',lambda root: object())
+    monkeypatch.setattr(m.deploy,'postgres_backup_target',lambda root, **kwargs: object())
     with pytest.raises(m.MigrationError,match='still use SQLite'):
         m.preflight_source(tmp_path,tmp_path)

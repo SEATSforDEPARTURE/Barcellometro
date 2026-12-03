@@ -16,7 +16,6 @@ import re
 import shlex
 import shutil
 import signal
-import sqlite3
 import stat
 import subprocess
 import sys
@@ -269,6 +268,8 @@ def db_paths(root):
 
 
 def sqlite_backup(src, dst):
+    """Coherent archival copy only; never used as the live backend."""
+    import sqlite3
     deadline = time.monotonic() + 600
     def progress(status, remaining, total):
         if time.monotonic() > deadline:
@@ -338,7 +339,9 @@ def production_pg_target(dsn):
     return PgTarget("127.0.0.1", 5432, "barcellometro", "barcellometro_app", password)
 
 
-def postgres_backup_target(root):
+def postgres_backup_target(root, *, legacy_recovery=False):
+    """Resolve the production PostgreSQL target; legacy recovery is explicit only."""
+    default_backend = "sqlite" if legacy_recovery else "postgresql"
     default = pg_config_values(root / ".env")
     configs = [dict(default, **pg_config_values(root / f"{name}.env"))
                for name in ("main", "worker1", "worker2")]
@@ -346,10 +349,12 @@ def postgres_backup_target(root):
     # shell's credentials, nor accept three diverging database destinations.
     for config in configs:
         for key in ("BM_DB_BACKEND", "BM_POSTGRES_DSN"):
-            if key in os.environ and os.environ[key] != config.get(key, "sqlite" if key == "BM_DB_BACKEND" else ""):
+            if key in os.environ and os.environ[key] != config.get(key, default_backend if key == "BM_DB_BACKEND" else ""):
                 raise ValueError(f"{key}: ambiente deploy diverso dai file delle istanze")
-    modes = {c.get("BM_DB_BACKEND", "sqlite").strip().lower() for c in configs}
-    if modes == {"sqlite"}:
+    modes = {c.get("BM_DB_BACKEND", default_backend).strip().lower() for c in configs}
+    if legacy_recovery and modes == {"sqlite"}:
+        if any(c.get("BM_POSTGRES_DSN", "").strip() for c in configs):
+            raise ValueError("Configurazione legacy con DSN PostgreSQL: recupero bloccato")
         return None
     if modes != {"postgresql"}:
         raise ValueError("Backend database misti o sconosciuti: backup bloccato")
@@ -362,21 +367,19 @@ def postgres_backup_target(root):
 def check_cutover_for_deploy(root):
     """Do not deploy or snapshot over a partially switched production DB."""
     state_path = root / ".bm-database-state.json"
-    target = postgres_backup_target(root)
     if state_path.is_symlink():
         raise RuntimeError("Stato cutover non valido")
     if not state_path.exists():
-        if target is not None:
-            raise RuntimeError("PostgreSQL senza ricevuta cutover: deploy bloccato")
-        return
+        raise RuntimeError("PostgreSQL senza ricevuta cutover: deploy bloccato")
     info = state_path.stat()
     if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077 or info.st_size > 8192:
         raise RuntimeError("Stato cutover non valido")
     state = json.loads(state_path.read_text())
     if (not isinstance(state, dict) or state.get("version") != 1
             or not re.fullmatch(r"[0-9a-f]{32}", str(state.get("id", "")))
-            or state.get("phase") != "postgresql" or target is None):
+            or state.get("phase") != "postgresql"):
         raise RuntimeError("Cutover database non concluso: deploy/snapshot bloccato")
+    postgres_backup_target(root)
     for name in ("main", "worker1", "worker2"):
         dsn = pg_config_values(root / f"{name}.env").get("BM_POSTGRES_DSN", "")
         if hashlib.sha256(dsn.encode()).hexdigest() != state.get("dsn_sha256"):
@@ -452,14 +455,12 @@ def postgres_dump(target, destination, *, bin_dir=PG_BIN):
 def reusable_full(final, target):
     if not final.is_file() or final.is_symlink():
         return False
-    max_age = 86400 if target else 7 * 86400
+    max_age = 86400
     if not 0 <= time.time() - final.stat().st_mtime < max_age:
         return False
     try:
         with zipfile.ZipFile(final) as z:
             manifest = json.loads(z.read("_restore/manifest.json"))
-            if target is None:
-                return manifest.get("database_backend", "sqlite") == "sqlite"
             pg = manifest.get("postgresql", {})
             return (manifest.get("database_backend") == "postgresql" and pg.get("database") == target.database
                     and pg.get("format") == "pg_dump_custom" and pg.get("archive") == PG_ARCHIVE
@@ -476,7 +477,7 @@ def full_snapshot(root, branch, force=False):
     if not force and reusable_full(final, target):
         say(f"✅ Snapshot FULL già recente: {final}")
         return final
-    dbs = set() if target else db_paths(root)
+    dbs = set()  # historical archives only, not a configured database backend
     files = []
     for dirpath, dirs, names in os.walk(root):
         here = Path(dirpath)
@@ -521,13 +522,11 @@ def full_snapshot(root, branch, force=False):
                         copy.unlink()
                     else:
                         z.write(p, rel)
-                pg_manifest = None
-                if target:
-                    say("📦 Backup PostgreSQL: barcellometro (custom format)")
-                    dump = Path(temp) / "barcellometro.dump"
-                    pg_manifest = postgres_dump(target, dump)
-                    z.write(dump, PG_ARCHIVE, compress_type=zipfile.ZIP_STORED)
-                    dump.unlink()
+                say("📦 Backup PostgreSQL: barcellometro (custom format)")
+                dump = Path(temp) / "barcellometro.dump"
+                pg_manifest = postgres_dump(target, dump)
+                z.write(dump, PG_ARCHIVE, compress_type=zipfile.ZIP_STORED)
+                dump.unlink()
                 for unit in ("barcellometro@.service", LEGACY_UNIT):
                     unit_path = Path("/etc/systemd/system") / unit
                     if unit_path.is_file():
@@ -538,7 +537,7 @@ def full_snapshot(root, branch, force=False):
                 z.writestr("_restore/manifest.json", json.dumps({"commit": git(root, "rev-parse", "HEAD").strip(),
                     "branch": branch, "created": dt.datetime.now(dt.timezone.utc).isoformat(),
                     "databases": sorted(str(p.relative_to(root)) for p in dbs), "excluded_dirs": sorted(EXCLUDED),
-                    "database_backend": "postgresql" if target else "sqlite", "postgresql": pg_manifest}, indent=2))
+                    "database_backend": "postgresql", "postgresql": pg_manifest}, indent=2))
         verify_zip(tmp)
         tmp.replace(final)
     finally:
@@ -853,7 +852,7 @@ raise SystemExit(code)
                 tmp.mkdir()
                 env = {'PATH': f'{python.parent}:/usr/bin:/bin', 'HOME': str(home), 'TMPDIR': str(tmp),
                        'LANG': 'C.UTF-8', 'TERM': 'xterm-256color', 'PYTHONPATH': str(test_root),
-                       'PYTHONNOUSERSITE': '1', 'PYTHONDONTWRITEBYTECODE': '1', 'DB_PATH': str(home / 'test.sqlite'),
+                       'PYTHONNOUSERSITE': '1', 'PYTHONDONTWRITEBYTECODE': '1',
                        'HF_HUB_OFFLINE': '1', 'TRANSFORMERS_OFFLINE': '1', 'OMP_NUM_THREADS': '1',
                        'BM_PYTEST_COVERAGE_PATH': str(directory / 'coverage.json'), 'MKL_NUM_THREADS': '1',
                        'OPENBLAS_NUM_THREADS': '1'}
@@ -935,20 +934,16 @@ def archive_patch(root, patch, *, published):
 
 
 def run_postgres_gate(root, candidate, temporary):
-    # Validate instance agreement even when the explicit test gate is enabled.
-    target = postgres_backup_target(root)
-    flag = os.environ.get("BM_POSTGRES_TEST_GATE", "0")
-    if flag not in {"0", "1"}:
-        raise ValueError("BM_POSTGRES_TEST_GATE deve essere 0 o 1")
-    if flag == "1" or target is not None:
-        section("🧪 POSTGRESQL INTEGRATION / BACKUP RESTORE")
-        pg_started = time.monotonic()
-        # No production env files, DSNs or credentials in the candidate process.
-        with tempfile.TemporaryDirectory(prefix="pg-gate-", dir=temporary) as home:
-            env = {"PATH": f"{root / '.venv/bin'}:/usr/bin:/bin", "HOME": home,
-                   "LANG": "C.UTF-8", "PYTHONNOUSERSITE": "1", "PYTHONDONTWRITEBYTECODE": "1"}
-            run([root / ".venv/bin/python", "-m", "tools.maintenance.bm_postgres_smoke"], candidate, env=env)
-        timing("postgresql-integration-complete", pg_started)
+    # Always require the same verified production PostgreSQL target. The test
+    # subprocess receives no production credentials and creates its own cluster.
+    postgres_backup_target(root)
+    section("🧪 POSTGRESQL INTEGRATION / BACKUP RESTORE")
+    pg_started = time.monotonic()
+    with tempfile.TemporaryDirectory(prefix="pg-gate-", dir=temporary) as home:
+        env = {"PATH": f"{root / '.venv/bin'}:/usr/bin:/bin", "HOME": home,
+               "LANG": "C.UTF-8", "PYTHONNOUSERSITE": "1", "PYTHONDONTWRITEBYTECODE": "1"}
+        run([root / ".venv/bin/python", "-m", "tools.maintenance.bm_postgres_smoke"], candidate, env=env)
+    timing("postgresql-integration-complete", pg_started)
 
 
 def complete_candidate(root, branch, candidate, temporary, patch, old, remote, checkpoint):

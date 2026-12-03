@@ -25,9 +25,9 @@ def configure(root):
 
 
 def test_instance_config_and_redaction(tmp_path):
-    assert bm.postgres_backup_target(tmp_path) is None
+    assert bm.postgres_backup_target(tmp_path, legacy_recovery=True) is None
     (tmp_path/'.env').write_text('BM_DB_BACKEND=sqlite\nBM_POSTGRES_DSN=\n')
-    assert bm.postgres_backup_target(tmp_path) is None
+    assert bm.postgres_backup_target(tmp_path, legacy_recovery=True) is None
     configure(tmp_path)
     target = bm.postgres_backup_target(tmp_path)
     assert target.database == 'barcellometro' and target.password == 's:e\\cret'
@@ -38,6 +38,26 @@ def test_instance_config_and_redaction(tmp_path):
     (tmp_path/'worker2.env').write_text('BM_POSTGRES_DSN='+DSN.replace('s%3A','other')+'\n')
     with pytest.raises(ValueError,match='diverse'):
         bm.postgres_backup_target(tmp_path)
+
+
+def test_ordinary_deploy_refuses_legacy_and_requires_cutover(tmp_path):
+    with pytest.raises(ValueError):
+        bm.postgres_backup_target(tmp_path)
+    (tmp_path/'.env').write_text('BM_DB_BACKEND=sqlite\n')
+    with pytest.raises(ValueError):
+        bm.postgres_backup_target(tmp_path)
+    assert bm.postgres_backup_target(tmp_path, legacy_recovery=True) is None
+    (tmp_path/'.env').write_text(f'BM_DB_BACKEND=sqlite\nBM_POSTGRES_DSN={DSN}\n')
+    with pytest.raises(ValueError, match='recupero bloccato'):
+        bm.postgres_backup_target(tmp_path, legacy_recovery=True)
+    configure(tmp_path)
+    with pytest.raises(RuntimeError, match='senza ricevuta'):
+        bm.check_cutover_for_deploy(tmp_path)
+
+
+def test_backup_target_defaults_to_postgres_when_dsn_present(tmp_path):
+    (tmp_path/'.env').write_text(f'BM_POSTGRES_DSN={DSN}\n')
+    assert bm.postgres_backup_target(tmp_path) == bm.production_pg_target(DSN)
 
 
 @pytest.mark.parametrize('bad',[DSN.replace('postgresql://','http://'),
@@ -116,8 +136,14 @@ def test_full_backup_transition_and_failure_preserves_previous(tmp_path,monkeypa
     with sqlite3.connect(root/'bot.sqlite') as conn:
         conn.execute('CREATE TABLE fixture (id INTEGER)')
         conn.execute('INSERT INTO fixture VALUES (5)')
-    first=bm.full_snapshot(root,'dev7.4')
+    first=root/'BM_snapshots'/f'{bm.PREFIX}-dev7.4-full.zip'
+    with zipfile.ZipFile(first,'w') as archive:
+        archive.write(root/'bot.sqlite','bot.sqlite')
+        archive.writestr('_restore/manifest.json',json.dumps({'database_backend':'sqlite'}))
     original=first.read_bytes()
+    with pytest.raises(ValueError):
+        bm.full_snapshot(root,'dev7.4')
+    assert first.read_bytes()==original
     configure(root)
     fake_pg(monkeypatch,fail='pg_restore')
     with pytest.raises(RuntimeError):
@@ -148,7 +174,7 @@ def test_postgres_full_without_sqlite_source(tmp_path,monkeypatch):
         assert bm.PG_ARCHIVE in z.namelist() and 'bot.sqlite' not in z.namelist()
 
 
-def test_real_gate_opt_in_and_mandatory_after_cutover(tmp_path,monkeypatch):
+def test_real_gate_mandatory_and_legacy_refused(tmp_path,monkeypatch):
     candidate=tmp_path/'candidate';candidate.mkdir()
     root=tmp_path/'root';root.mkdir()
     monkeypatch.setenv('PGDATABASE','overlay_manager')
@@ -160,12 +186,13 @@ def test_real_gate_opt_in_and_mandatory_after_cutover(tmp_path,monkeypatch):
         assert Path(env['HOME']).is_dir()
         calls.append(True)
     monkeypatch.setattr(bm,'run',run)
-    bm.run_postgres_gate(root,candidate,tmp_path)
+    with pytest.raises(ValueError):
+        bm.run_postgres_gate(root,candidate,tmp_path)
     assert not calls
-    monkeypatch.setenv('BM_POSTGRES_TEST_GATE','1')
+    configure(root)
+    monkeypatch.setenv('BM_POSTGRES_TEST_GATE','0')
     bm.run_postgres_gate(root,candidate,tmp_path)
     monkeypatch.delenv('BM_POSTGRES_TEST_GATE')
-    configure(root)
     bm.run_postgres_gate(root,candidate,tmp_path)
     assert len(calls)==2
 

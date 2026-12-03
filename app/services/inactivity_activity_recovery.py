@@ -144,7 +144,7 @@ class InactivityActivityRecovery:
                     return True
                 self._verified.pop(guild_id, None)
                 guild = self._bot.get_guild(int(guild_id))
-                # Load from SQLite so a normal deploy only recovers the gap,
+                # Load persistent checkpoints so a normal deploy only recovers the gap,
                 # not the whole window. The checkpoint is written only after
                 # all message batches in that channel have committed.
                 coverage: dict[str, Coverage] = {}

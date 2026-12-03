@@ -1,4 +1,5 @@
 import json
+import hashlib
 from pathlib import Path
 import sqlite3
 import stat
@@ -9,16 +10,55 @@ import pytest
 from tools.maintenance import bm_deploy as bm
 
 
+DSN = 'postgresql://barcellometro_app:fixture@127.0.0.1:5432/barcellometro'
+
+
+@pytest.fixture(autouse=True)
+def fake_database_maintenance(monkeypatch):
+    # These are deployment/ZIP/rollback tests, not the native database gate.
+    # No production endpoint is ever opened by these in-process fixtures.
+    for key in ('BM_DB_BACKEND', 'BM_POSTGRES_DSN'):
+        monkeypatch.delenv(key, raising=False)
+    def dump(target, destination):
+        assert target == bm.production_pg_target(DSN)
+        destination.write_bytes(b'PGDMP fixture')
+        return {'database': target.database, 'format': 'pg_dump_custom',
+                'archive': bm.PG_ARCHIVE, 'bytes': destination.stat().st_size,
+                'sha256': hashlib.sha256(destination.read_bytes()).hexdigest()}
+    monkeypatch.setattr(bm, 'postgres_dump', dump)
+    monkeypatch.setattr(bm, 'run_postgres_gate', lambda *args: None)
+
+
+def synthetic_cli_gate(root):
+    # Subprocess tests use a synthetic candidate and a recent fixture FULL.
+    # The real CLI still invokes its mandatory integration entrypoint.
+    smoke = root / 'tools/maintenance/bm_postgres_smoke.py'
+    smoke.parent.mkdir(parents=True, exist_ok=True)
+    smoke.write_text('print("SYNTHETIC CLI TEST GATE")\n')
+    dump = b'PGDMP fixture'
+    with zipfile.ZipFile(root / 'BM_snapshots' / f'{bm.PREFIX}-dev7.4-full.zip', 'w') as archive:
+        archive.writestr(bm.PG_ARCHIVE, dump)
+        archive.writestr('_restore/manifest.json', json.dumps({'database_backend': 'postgresql',
+            'postgresql': {'database':'barcellometro', 'format':'pg_dump_custom', 'archive':bm.PG_ARCHIVE,
+                           'bytes':len(dump), 'sha256':hashlib.sha256(dump).hexdigest()}}))
+
+
 def init(root):
     root.mkdir()
     bm.git(root, "init", "-b", "dev7.4")
     bm.git(root, "config", "user.name", "BM Test")
     bm.git(root, "config", "user.email", "test@example.invalid")
-    (root / ".gitignore").write_text("*.env\n*.sqlite*\n/BM_snapshots/\n/BM_patches/\n")
+    (root / ".gitignore").write_text("*.env\n*.sqlite*\n/.bm-database-state.json\n/BM_snapshots/\n/BM_patches/\n")
     (root / "README.md").write_text("base\n")
     bm.git(root, "add", ".")
     bm.git(root, "commit", "-m", "base")
     bm.setup(root)
+    for name in ('main', 'worker1', 'worker2'):
+        (root / f'{name}.env').write_text(f'BM_DB_BACKEND=postgresql\nBM_POSTGRES_DSN={DSN}\n')
+    marker = root / '.bm-database-state.json'
+    marker.write_text(json.dumps({'version':1, 'phase':'postgresql', 'id':'a'*32,
+                                  'dsn_sha256':hashlib.sha256(DSN.encode()).hexdigest()}))
+    marker.chmod(0o600)
     return bm.git(root, "rev-parse", "HEAD").strip()
 
 
@@ -71,7 +111,8 @@ def test_full_wal_and_code_private(tmp_path, monkeypatch):
     monkeypatch.setenv("BM_DISK_RESERVE_MB", "0")
     repo = tmp_path / "repo"
     init(repo)
-    (repo / "main.env").write_text("DISCORD_TOKEN=private\nDB_PATH=bot.sqlite\n")
+    with (repo / "main.env").open("a") as stream:
+        stream.write("DISCORD_TOKEN=private\n")
     (repo / ".venv").mkdir()
     (repo / ".venv/heavy").write_text("do not archive")
     db = sqlite3.connect(repo / "bot.sqlite")
@@ -242,8 +283,11 @@ def test_parallel_files_isolated_and_reported(tmp_path, monkeypatch):
     marker = Path('worker-local')
     assert not marker.exists()
     marker.write_text('private')
-    assert not Path(os.environ['DB_PATH']).exists()
-    Path(os.environ['DB_PATH']).touch()
+    assert 'DB_PATH' not in os.environ
+    assert 'BM_POSTGRES_DSN' not in os.environ
+    private_file = Path(os.environ['HOME']) / 'test-marker'
+    assert not private_file.exists()
+    private_file.touch()
     assert Path(os.environ['HOME']).is_dir()
     time.sleep(0.2)
 """
@@ -292,11 +336,11 @@ def test_memory_guard_before_spawn(tmp_path, monkeypatch):
         bm.test_candidate(tmp_path, tmp_path, tmp_path)
 
 
-def run_cli(repo, *args):
+def run_cli(repo, *args, runner=None):
     import os
     import subprocess
     import sys
-    return subprocess.run([sys.executable, str(Path(bm.__file__).resolve()), '--root', str(repo), *args],
+    return subprocess.run([sys.executable, str(runner or Path(bm.__file__).resolve()), '--root', str(repo), *args],
                           capture_output=True, text=True, timeout=30,
                           env={**os.environ, 'BM_DISK_RESERVE_MB': '0', 'FOLLOW_LOGS': '0'})
 
@@ -410,6 +454,8 @@ def test_real_deploy_pairs_log_and_captures_git_output(tmp_path, monkeypatch):
     (tests / 'test_smoke.py').write_text('def test_ok(): assert True\n')
     (repo / '.gitignore').write_text((repo / '.gitignore').read_text() + '.venv/\n')
     bm.git(repo, 'add', '.')
+    synthetic_cli_gate(repo)
+    bm.git(repo, 'add', '.')
     bm.git(repo, 'commit', '-m', 'suite')
     remote = tmp_path / 'remote.git'
     bm.run(['git', 'init', '--bare', remote])
@@ -439,6 +485,7 @@ def test_real_deploy_pairs_log_and_captures_git_output(tmp_path, monkeypatch):
     log = code.with_suffix('.txt').read_text()
     assert 'Fast-forward' in log and '-> dev7.4' in log
     assert '[batch-runner] PASS 1/1' in log
+    assert 'SYNTHETIC CLI TEST GATE' in log
     assert '✅ DEPLOY COMPLETATO' in log and 'Esito deploy: RIUSCITO' in log
     assert 'LOG LIVE' not in log
     assert bm.git(repo, 'rev-parse', 'HEAD') == bm.git(remote, 'rev-parse', 'dev7.4')
@@ -716,6 +763,8 @@ def test_self_reexec_candidate_pipeline_transaction(tmp_path, monkeypatch, kind)
     (repo / 'tests').mkdir()
     (repo / 'tests/test_smoke.py').write_text('def test_ok(): assert True\n')
     bm.git(repo, 'add', '.')
+    synthetic_cli_gate(repo)
+    bm.git(repo, 'add', '.')
     bm.git(repo, 'commit', '-m', 'pipeline and tests')
     base = bm.git(repo, 'rev-parse', 'HEAD').strip()
     remote = tmp_path / 'remote.git'
@@ -799,7 +848,7 @@ esac
         patch = None
     else:
         patch = make_zip(repo / 'BM_patches/change.zip', payload)
-    result = run_cli(repo, *(['--start'] if initially_active else []))
+    result = run_cli(repo, *(['--start'] if initially_active else []), runner=repo / runner)
     log_folder = repo / 'BM_snapshots'
     logs = list((log_folder / 'deploy_logs').glob('*.txt'))
     assert len(logs) == 1

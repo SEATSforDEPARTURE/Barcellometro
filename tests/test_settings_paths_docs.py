@@ -21,3 +21,11 @@ def test_readmes_describe_settings_as_source_of_truth() -> None:
     assert "`app/utils/`" in root_readme
     assert "`app/plugins/commands_modular/`" in root_readme
     assert "`app/features/*`: command/service/renderer canonici per feature." not in root_readme
+
+
+def test_examples_use_postgres_only():
+    for name in ('.env.example', 'example.main.env', 'example.worker1.env', 'example.worker2.env'):
+        lines = Path(name).read_text(encoding='utf-8').splitlines()
+        assert 'BM_DB_BACKEND=postgresql' in lines
+        assert 'BM_POSTGRES_DSN=' in lines
+        assert not any(line.startswith('DB_PATH=') for line in lines)

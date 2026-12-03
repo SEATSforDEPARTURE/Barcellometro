@@ -12,7 +12,7 @@ from typing import Mapping
 
 @dataclass(frozen=True)
 class DatabaseConfig:
-    backend: str = "sqlite"
+    backend: str = "postgresql"
     postgres_dsn: str = field(default="", repr=False)
     pool_min: int = 1
     pool_max: int = 3
@@ -24,7 +24,7 @@ class DatabaseConfig:
 
     def __post_init__(self) -> None:
         if self.backend not in {"sqlite", "postgresql"}:
-            raise ValueError("BM_DB_BACKEND must be sqlite or postgresql")
+            raise ValueError("BM_DB_BACKEND must be postgresql (sqlite is rejected by the runtime)")
         if self.backend == "postgresql" and not self.postgres_dsn.strip():
             raise ValueError("BM_POSTGRES_DSN is required for PostgreSQL")
         if not 1 <= self.pool_min <= self.pool_max <= 7:
@@ -45,7 +45,7 @@ class DatabaseConfig:
             except ValueError:
                 raise ValueError(f"{name} must be an integer") from None
         return cls(
-            backend=env.get("BM_DB_BACKEND", "sqlite").strip().lower(),
+            backend=env.get("BM_DB_BACKEND", "postgresql").strip().lower(),
             postgres_dsn=env.get("BM_POSTGRES_DSN", ""),
             pool_min=number("BM_POSTGRES_POOL_MIN", 1),
             pool_max=number("BM_POSTGRES_POOL_MAX", 2 if worker else 3),

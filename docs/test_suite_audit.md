@@ -1,5 +1,7 @@
 # Audit della suite di test
 
+> Documento storico: descrive la suite precedente alla migrazione. Da BM-0023 il repository SQLite, `aiosqlite` e gli stub relativi sono rimossi; il collaudo funzionale usa PostgreSQL nativo. Per la pipeline corrente vedere `docs/deploy_barcellometro.md`.
+
 Data audit: 2026-03-19.
 
 ## 1. Panoramica generale della suite
