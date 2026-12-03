@@ -16,7 +16,6 @@ if "httpx" not in sys.modules:
     httpx_stub.Client = object
     sys.modules["httpx"] = httpx_stub
 
-pytest.importorskip("aiosqlite")
 
 from app.plugins import commands as commands_module
 from app.plugins.commands_modular import resoconto as resoconto_module

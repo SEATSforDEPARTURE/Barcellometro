@@ -5,17 +5,16 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-pytest.importorskip("aiosqlite")
 
-from app.services.database import DatabaseService
+from tests.postgres_native.repository import NativeTestRepository
 
 
 def test_trigger_barcello_schedule_crud_and_due_list() -> None:
     async def _run() -> None:
-        db = DatabaseService(":memory:")
+        db = NativeTestRepository()
         await db.connect()
         try:
-            await db.initialize_schema()
+            await db.initialize_test_schema()
             now = datetime.now(timezone.utc)
             schedule_id = await db.create_trigger_barcello_schedule(
                 guild_id="g1",
@@ -57,10 +56,10 @@ def test_trigger_barcello_schedule_crud_and_due_list() -> None:
 
 def test_trigger_barcello_anchor_upsert_and_get() -> None:
     async def _run() -> None:
-        db = DatabaseService(":memory:")
+        db = NativeTestRepository()
         await db.connect()
         try:
-            await db.initialize_schema()
+            await db.initialize_test_schema()
             ts1 = datetime.now(timezone.utc).isoformat()
             await db.upsert_trigger_barcello_publish_anchor(
                 guild_id="g1",
@@ -96,10 +95,10 @@ def test_trigger_barcello_anchor_upsert_and_get() -> None:
 
 def test_trigger_barcello_quiet_hours_upsert_get_delete() -> None:
     async def _run() -> None:
-        db = DatabaseService(":memory:")
+        db = NativeTestRepository()
         await db.connect()
         try:
-            await db.initialize_schema()
+            await db.initialize_test_schema()
             assert await db.get_trigger_barcello_quiet_hours("g1", "c1") is None
             await db.upsert_trigger_barcello_quiet_hours(
                 guild_id="g1",

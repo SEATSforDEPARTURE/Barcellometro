@@ -9,10 +9,8 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 
-from tests._sqlite_stub import ensure_sqlite_stub
 from tests._embed_test_utils import embed_visible_text, primary_field
 
-ensure_sqlite_stub()
 
 if "openai" not in sys.modules:
     openai_stub = types.ModuleType("openai")
@@ -25,7 +23,6 @@ if "httpx" not in sys.modules:
     httpx_stub.Client = object
     sys.modules["httpx"] = httpx_stub
 
-pytest.importorskip("aiosqlite")
 
 from app.plugins.commands_modular.triggers import register_triggers
 import app.plugins.commands_modular.triggers as trigger_commands_module

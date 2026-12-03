@@ -9,9 +9,6 @@ from pathlib import Path
 
 import pytest
 
-from tests._sqlite_stub import ensure_sqlite_stub
-
-ensure_sqlite_stub()
 
 from tests._legacy_service_fixture import LegacyServiceFixture as DatabaseService
 

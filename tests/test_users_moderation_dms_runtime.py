@@ -7,8 +7,6 @@ from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
-if "aiosqlite" not in sys.modules:
-    sys.modules["aiosqlite"] = types.SimpleNamespace(Row=dict)
 
 from app.services.member_flow_notifications import _GREETINGS_MODERATION_FIELD_NAME
 from app.services.dm_template_placeholders import build_moderation_context_line

@@ -45,8 +45,8 @@ def test_resoconto_schedule_commands_use_publish_at_every_and_enabled() -> None:
 
 
 def test_schedule_scoped_queries_stay_guild_channel_bound() -> None:
-    source = Path("app/services/database.py").read_text()
-    assert "WHERE guild_id = ? AND channel_id = ?" in source
+    source = Path("app/services/postgres_repository.py").read_text()
+    assert "WHERE guild_id = %s AND channel_id = %s" in source
 
 
 def test_window_header_is_always_bold_across_period_types() -> None:
@@ -86,7 +86,7 @@ def test_multi_day_moment_cleanup_removes_time_of_day_hooks() -> None:
 
 
 def test_update_schedule_can_clear_recurrence_and_keep_publish_at() -> None:
-    pytest.importorskip("aiosqlite")
+
     from tests._legacy_service_fixture import LegacyServiceFixture as DatabaseService
 
     async def _run() -> None:
@@ -129,7 +129,7 @@ def test_update_schedule_can_clear_recurrence_and_keep_publish_at() -> None:
 
 
 def test_channel_summary_schedule_persists_embed_section() -> None:
-    pytest.importorskip("aiosqlite")
+
     from tests._legacy_service_fixture import LegacyServiceFixture as DatabaseService
 
     async def _run() -> None:
@@ -192,7 +192,7 @@ def test_channel_summary_schedule_persists_embed_section() -> None:
 
 
 def test_schedule_channel_scope_for_status_edit_delete_clear() -> None:
-    pytest.importorskip("aiosqlite")
+
     from tests._legacy_service_fixture import LegacyServiceFixture as DatabaseService
 
     async def _run() -> None:
@@ -228,7 +228,7 @@ def test_schedule_channel_scope_for_status_edit_delete_clear() -> None:
 
 
 def test_trend_wording_oggi_ieri_is_natural_without_explicit_range() -> None:
-    pytest.importorskip("aiosqlite")
+
     from app.services.channel_summary_service import ChannelSummaryService
     from app.services.barcello_service import BarcelloResult
 
@@ -258,7 +258,7 @@ def test_trend_wording_oggi_ieri_is_natural_without_explicit_range() -> None:
 
 
 def test_trend_wording_ultimi_keeps_explicit_previous_window() -> None:
-    pytest.importorskip("aiosqlite")
+
     from app.services.channel_summary_service import ChannelSummaryService
     from app.services.barcello_service import BarcelloResult
 

@@ -7,8 +7,6 @@ from unittest.mock import AsyncMock
 
 import discord
 
-if "aiosqlite" not in sys.modules:
-    sys.modules["aiosqlite"] = types.SimpleNamespace(Connection=object)
 if "httpx" not in sys.modules:
     httpx_stub = types.ModuleType("httpx")
 

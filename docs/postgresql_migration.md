@@ -625,3 +625,31 @@ the application, and is not a substitute for the real PostgreSQL deploy gate.
 The next cleanup stage converts the remaining historical tests before removing
 the legacy repository and third-party aiosqlite dependency. Keep the migration
 archives and recovery tooling; BM-0021 neither deletes nor rewrites databases.
+
+### BM-0022 — Native regression gate and removal of the external SQLite dependency
+
+The main requirements now include the canonical PostgreSQL requirements file.
+`aiosqlite` is no longer required, imported or injected into `sys.modules` by
+application/test code. The retired application repository has been removed
+from `app/`; a frozen standard-library SQLite reference in
+`tests/_legacy_sqlite_reference.py` remains exclusively for historical contracts
+and tests not yet ported. Its former compatibility shim is gone. Static
+checks for active persistence methods now inspect the native repository and
+schema. The migration/backup tools that intentionally read historic SQLite
+files continue using Python's standard-library `sqlite3`.
+
+Eight regression modules (31 test cases, including scheduling, moderation,
+greetings, campaigns and voice) are now in `tests/postgres_native/`. Each
+DB scenario uses the actual `PostgresRepository`, native parameter binding
+and a newly created database in the existing disposable Unix-socket cluster.
+The PostgreSQL integration/restore gate runs these modules individually in
+sanitized subprocesses after the existing smoke checks. The fixed manifest
+checks collection, successful calls and successful teardown; any skipped,
+xfail, missing or failing case blocks deployment. This phase never connects
+to production or invokes a real Discord/AI endpoint. Offline tests still
+exercise the remaining historical reference; they cannot certify the native
+SQL dialect. The first run of the converted cases must be verified on the VPS.
+
+No production data, schema, credentials, backup files or running services are
+changed by the code patch. The old installed package may remain in an existing
+venv until explicitly uninstalled; new installations no longer require it.

@@ -2,16 +2,15 @@ import asyncio
 
 import pytest
 
-pytest.importorskip("aiosqlite")
 
-from app.services.database import DatabaseService
+from tests.postgres_native.repository import NativeTestRepository
 
 
 def test_fetch_voice_participant_events_in_range_ordered() -> None:
     async def _run() -> None:
-        db = DatabaseService(":memory:")
+        db = NativeTestRepository()
         await db.connect()
-        await db.initialize_schema()
+        await db.initialize_test_schema()
 
         await db.insert_voice_participant_event(
             event_id="e2",

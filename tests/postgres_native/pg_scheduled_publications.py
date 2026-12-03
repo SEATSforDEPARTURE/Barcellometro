@@ -3,9 +3,7 @@ from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock
 from zoneinfo import ZoneInfo
 
-from tests._sqlite_stub import ensure_sqlite_stub
-ensure_sqlite_stub()
-from tests._legacy_service_fixture import LegacyServiceFixture as DatabaseService
+from tests.postgres_native.repository import NativeTestRepository
 from app.services.ingest import EventEnvelope, IngestService
 from app.services.scheduled_publications import TABLES, claim, next_publication, skip_expired, summary_window
 
@@ -33,16 +31,16 @@ async def insert(db, table, *, due=OLD, recurring=True, enabled=True):
         else:
             row.update(time_local='09:00', service_type='NEWS', interval_minutes=1440 if recurring else 0)
     keys = ','.join(row)
-    placeholders = ','.join('?' for _ in row)
+    placeholders = ','.join('%s' for _ in row)
     await db.execute(f'INSERT INTO {table} ({keys}) VALUES ({placeholders})', tuple(row.values()))
     return dict(await db.fetchone(f'SELECT * FROM {table} ORDER BY id DESC LIMIT 1'))
 
 
 def test_startup_discards_months_of_missed_publications_in_all_five_tables():
     async def run():
-        db = DatabaseService(':memory:')
+        db = NativeTestRepository()
         await db.connect()
-        await db.initialize_schema()
+        await db.initialize_test_schema()
         for table in TABLES:
             await insert(db, table)
             await insert(db, table, recurring=False)
@@ -66,16 +64,16 @@ def test_startup_discards_months_of_missed_publications_in_all_five_tables():
 
 def test_claim_fresh_slot_only_once_and_skip_stale_without_generation():
     async def run():
-        db = DatabaseService(':memory:')
+        db = NativeTestRepository()
         await db.connect()
-        await db.initialize_schema()
+        await db.initialize_test_schema()
         for table in TABLES:
             fresh = await insert(db, table, due=(NOW - timedelta(seconds=30)).isoformat())
             assert await claim(db, table, fresh, NOW)
             assert not await claim(db, table, fresh, NOW)
             stale = await insert(db, table)
             assert not await claim(db, table, stale, NOW)
-            current = dict(await db.fetchone(f'SELECT * FROM {table} WHERE id = ?', (stale['id'],)))
+            current = dict(await db.fetchone(f'SELECT * FROM {table} WHERE id = %s', (stale['id'],)))
             assert datetime.fromisoformat(current['next_run_at']) > NOW
             assert current['last_sent_at'] == SENT
         await db.close()
@@ -84,9 +82,9 @@ def test_claim_fresh_slot_only_once_and_skip_stale_without_generation():
 
 def test_runtime_tolerance_and_startup_strict_cutoff():
     async def run():
-        db = DatabaseService(':memory:')
+        db = NativeTestRepository()
         await db.connect()
-        await db.initialize_schema()
+        await db.initialize_test_schema()
         for table in TABLES:
             await insert(db, table, due=(NOW-timedelta(seconds=30)).isoformat())
         assert await skip_expired(db, NOW) == 0

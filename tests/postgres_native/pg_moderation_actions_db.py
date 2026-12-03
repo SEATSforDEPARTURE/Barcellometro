@@ -5,18 +5,14 @@ from datetime import datetime, timedelta, timezone
 import asyncio
 
 
-from tests._sqlite_stub import ensure_sqlite_stub
-
-ensure_sqlite_stub()
-
-from app.services.database import DatabaseService
+from tests.postgres_native.repository import NativeTestRepository
 
 
 def test_inactivity_config_backward_compatibility_notify_channel_only(tmp_path) -> None:
     async def _run() -> None:
-        db = DatabaseService(str(tmp_path / "test.sqlite"))
+        db = NativeTestRepository()
         await db.connect()
-        await db.initialize_schema()
+        await db.initialize_test_schema()
         await db.upsert_inactivity_config(
             "1", atrio_channel_id="555", atrio_template="legacy {display_name}"
         )
@@ -35,9 +31,9 @@ def test_inactivity_config_backward_compatibility_notify_channel_only(tmp_path) 
 
 def test_inactivity_config_template_aliases_are_normalized(tmp_path) -> None:
     async def _run() -> None:
-        db = DatabaseService(str(tmp_path / "test.sqlite"))
+        db = NativeTestRepository()
         await db.connect()
-        await db.initialize_schema()
+        await db.initialize_test_schema()
 
         await db.upsert_inactivity_config(
             "1",
@@ -69,9 +65,9 @@ def test_inactivity_config_template_aliases_are_normalized(tmp_path) -> None:
 
 def test_moderation_actions_lists_cover_tempban_grace_ban_and_kick(tmp_path) -> None:
     async def _run() -> None:
-        db = DatabaseService(str(tmp_path / "test.sqlite"))
+        db = NativeTestRepository()
         await db.connect()
-        await db.initialize_schema()
+        await db.initialize_test_schema()
 
         now = datetime.now(timezone.utc)
         later = now + timedelta(days=3)
@@ -132,9 +128,9 @@ def test_clear_user_ban_state_removes_tempban_and_inactivity_kick_marker(
     tmp_path,
 ) -> None:
     async def _run() -> None:
-        db = DatabaseService(str(tmp_path / "clear_ban_state.sqlite"))
+        db = NativeTestRepository()
         await db.connect()
-        await db.initialize_schema()
+        await db.initialize_test_schema()
 
         future = (datetime.now(timezone.utc) + timedelta(days=2)).isoformat()
         await db.add_temp_ban("1", "77", future, "tempban attivo")
@@ -157,9 +153,9 @@ def test_revoke_user_grace_state_clears_inactivity_reminder_and_active_grace(
     tmp_path,
 ) -> None:
     async def _run() -> None:
-        db = DatabaseService(str(tmp_path / "revoke_grace_state.sqlite"))
+        db = NativeTestRepository()
         await db.connect()
-        await db.initialize_schema()
+        await db.initialize_test_schema()
 
         now = datetime.now(timezone.utc)
         future = (now + timedelta(days=2)).isoformat()
@@ -191,9 +187,9 @@ def test_revoke_user_grace_state_clears_inactivity_reminder_and_active_grace(
 
 def test_inactivity_dm_delivery_log_tracks_stats_and_recent_events(tmp_path) -> None:
     async def _run() -> None:
-        db = DatabaseService(str(tmp_path / "inactivity_dm_delivery.sqlite"))
+        db = NativeTestRepository()
         await db.connect()
-        await db.initialize_schema()
+        await db.initialize_test_schema()
 
         await db.log_inactivity_dm_delivery(
             guild_id="1",
@@ -233,9 +229,9 @@ def test_inactivity_dm_delivery_log_tracks_stats_and_recent_events(tmp_path) -> 
 
 def test_users_dm_config_and_delivery_log_tracks_stats_and_recent_events(tmp_path) -> None:
     async def _run() -> None:
-        db = DatabaseService(str(tmp_path / "users_dm_delivery.sqlite"))
+        db = NativeTestRepository()
         await db.connect()
-        await db.initialize_schema()
+        await db.initialize_test_schema()
 
         await db.upsert_users_dm_config(
             "1",

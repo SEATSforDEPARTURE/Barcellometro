@@ -23,7 +23,7 @@ def test_python_regexes_preserved_in_native_repository():
         return sorted(ast.unparse(n) for n in ast.walk(tree) if isinstance(n,ast.Call)
                       and isinstance(n.func,ast.Attribute) and isinstance(n.func.value,ast.Name)
                       and n.func.value.id=='re')
-    assert patterns('app/services/database.py') == patterns('app/services/postgres_repository.py')
+    assert patterns('tests/_legacy_sqlite_reference.py') == patterns('app/services/postgres_repository.py')
 
 
 @pytest.mark.parametrize('change', [

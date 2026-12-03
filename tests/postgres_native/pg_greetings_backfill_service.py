@@ -4,11 +4,7 @@ import asyncio
 from datetime import datetime, timedelta, timezone
 
 
-from tests._sqlite_stub import ensure_sqlite_stub
-
-ensure_sqlite_stub()
-
-from tests._legacy_service_fixture import LegacyServiceFixture as DatabaseService
+from tests.postgres_native.repository import NativeTestRepository
 from app.services.greetings_backfill_service import GreetingsBackfillService
 
 
@@ -17,7 +13,7 @@ def _iso(hour: int, minute: int = 0) -> str:
 
 
 async def _insert_moderation_action(
-    db: DatabaseService,
+    db: NativeTestRepository,
     *,
     action_id: str,
     guild_id: str,
@@ -34,7 +30,7 @@ async def _insert_moderation_action(
         """
         INSERT INTO moderation_actions (
             id, guild_id, user_id, moderator_id, action_type, reason, duration_seconds, duration_days, expires_at, created_at, metadata_json
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
         """,
         (
             action_id,
@@ -52,11 +48,11 @@ async def _insert_moderation_action(
     )
 
 
-async def _insert_event(db: DatabaseService, *, ts: str, event_type: str, guild_id: str, actor_id: str, target_id: str) -> None:
+async def _insert_event(db: NativeTestRepository, *, ts: str, event_type: str, guild_id: str, actor_id: str, target_id: str) -> None:
     await db.execute(
         """
         INSERT INTO events (ts, event_type, platform, guild_id, channel_id, actor_id, target_id, meta_json)
-        VALUES (?, ?, 'discord', ?, NULL, ?, ?, ?)
+        VALUES (%s, %s, 'discord', %s, NULL, %s, %s, %s)
         """,
         (ts, event_type, guild_id, actor_id, target_id, '{"target_id": "%s"}' % target_id),
     )
@@ -64,9 +60,9 @@ async def _insert_event(db: DatabaseService, *, ts: str, event_type: str, guild_
 
 def test_greetings_backfill_service_status_and_run_are_idempotent(tmp_path) -> None:
     async def _run() -> None:
-        db = DatabaseService(str(tmp_path / "test.sqlite"))
+        db = NativeTestRepository()
         await db.connect()
-        await db.initialize_schema()
+        await db.initialize_test_schema()
         service = GreetingsBackfillService(db)
         await service.load_settings()
 
@@ -144,11 +140,11 @@ def test_greetings_backfill_service_status_and_run_are_idempotent(tmp_path) -> N
             metadata_json='{"source": "discord_adapter", "discord_audit_action": "unban"}',
         )
         await db.execute(
-            "INSERT INTO temp_bans (guild_id, user_id, unban_at, reason, created_at) VALUES (?, ?, ?, ?, ?)",
+            "INSERT INTO temp_bans (guild_id, user_id, unban_at, reason, created_at) VALUES (%s, %s, %s, %s, %s)",
             ("1", "12", _iso(19, 0), "Inattività", _iso(12, 1)),
         )
         await db.execute(
-            "INSERT INTO inactivity_user_state (guild_id, user_id, last_reminder_at, reminder_count, last_kick_at) VALUES (?, ?, ?, ?, ?)",
+            "INSERT INTO inactivity_user_state (guild_id, user_id, last_reminder_at, reminder_count, last_kick_at) VALUES (%s, %s, %s, %s, %s)",
             ("1", "12", _iso(9, 0), 2, _iso(12, 0)),
         )
 
@@ -168,7 +164,7 @@ def test_greetings_backfill_service_status_and_run_are_idempotent(tmp_path) -> N
         assert second.canonical_count == 8
 
         rows = await db.fetchall(
-            "SELECT event_type_key, user_id, visible_in_greetings, source, source_ref, expires_at, metadata_json FROM member_flow_events WHERE guild_id = ? ORDER BY occurred_at ASC, id ASC",
+            "SELECT event_type_key, user_id, visible_in_greetings, source, source_ref, expires_at, metadata_json FROM member_flow_events WHERE guild_id = %s ORDER BY occurred_at ASC, id ASC",
             ("1",),
         )
         simplified = [

@@ -7,16 +7,13 @@ from unittest.mock import AsyncMock
 
 import discord
 
-from tests._sqlite_stub import ensure_sqlite_stub
-
-ensure_sqlite_stub()
 
 if "openai" not in sys.modules:
     sys.modules["openai"] = SimpleNamespace(AsyncOpenAI=object)
 
 from app.core.service_registry import ServiceRegistry
 from app.plugins.discord_adapter import setup as setup_discord_adapter
-from app.services.database import DatabaseService
+from tests._legacy_sqlite_reference import DatabaseService
 from app.services.footer import FooterService, attach_footer_meta
 from app.services.message_scheduler import MessageSchedulerService
 

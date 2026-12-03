@@ -455,6 +455,8 @@ def main():
         performance_smoke(dsn)
         backup_roundtrip(dsn, args.bin_dir)
         cutover_verification_smoke(dsn, args.bin_dir)
+        from tools.maintenance.bm_postgres_native_tests import run_native_tests
+        run_native_tests(dsn)
     print('POSTGRESQL SMOKE: ALL CHECKS PASSED (synthetic isolated database)', flush=True)
 
 

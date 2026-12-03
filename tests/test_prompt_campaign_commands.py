@@ -6,12 +6,8 @@ from zoneinfo import ZoneInfo
 import discord
 import pytest
 
-from tests._sqlite_stub import ensure_sqlite_stub
 from tests._embed_test_utils import embed_visible_text, primary_field
 
-ensure_sqlite_stub()
-
-pytest.importorskip("aiosqlite")
 
 import app.plugins.commands_modular.triggers as triggers_module
 from app.plugins.commands_modular.triggers import register_triggers

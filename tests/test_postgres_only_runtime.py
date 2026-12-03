@@ -12,8 +12,6 @@ from app.services import database_runtime as runtime
 
 def test_no_application_imports_legacy_repository():
     for path in Path('app').rglob('*.py'):
-        if path == Path('app/services/database.py'):
-            continue
         for node in ast.walk(ast.parse(path.read_text(encoding='utf-8'))):
             if isinstance(node, ast.ImportFrom):
                 assert node.module not in {'app.services.database', 'aiosqlite'}, path
@@ -54,7 +52,6 @@ def test_runtime_does_not_initialize_non_postgres_schema():
 def test_application_services_do_not_dispatch_on_database_type_or_issue_raw_sql():
     """SQL lives in the repository; scheduler and AI cannot bypass native claims."""
     allowed = {
-        Path('app/services/database.py'),  # historical test/migration reference
         Path('app/services/postgres_database.py'),
         Path('app/services/postgres_repository.py'),
         Path('app/services/postgres_schema_v1.py'),
@@ -65,10 +62,10 @@ def test_application_services_do_not_dispatch_on_database_type_or_issue_raw_sql(
             continue
         for node in ast.walk(ast.parse(path.read_text(encoding='utf-8'))):
             if isinstance(node, ast.ImportFrom):
-                assert node.module not in {'sqlite3', 'aiosqlite', 'tests._legacy_service_fixture'}, path
+                assert node.module not in {'sqlite3', 'aiosqlite', 'tests._legacy_service_fixture', 'tests._legacy_sqlite_reference'}, path
                 assert all(alias.name != 'is_postgres' for alias in node.names), path
             if isinstance(node, ast.Import):
-                assert not any(alias.name in {'sqlite3', 'aiosqlite', 'tests._legacy_service_fixture'} for alias in node.names), path
+                assert not any(alias.name in {'sqlite3', 'aiosqlite', 'tests._legacy_service_fixture', 'tests._legacy_sqlite_reference'} for alias in node.names), path
             if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
                 assert node.func.attr not in {'fetchone', 'fetchall', 'execute'}, (path, node.lineno)
             if isinstance(node, ast.Attribute):

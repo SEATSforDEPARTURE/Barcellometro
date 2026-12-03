@@ -9,8 +9,6 @@ from types import SimpleNamespace
 
 import discord
 
-if "aiosqlite" not in sys.modules:
-    sys.modules["aiosqlite"] = SimpleNamespace(Row=dict)
 
 if "httpx" not in sys.modules:
     sys.modules["httpx"] = SimpleNamespace()
@@ -298,9 +296,10 @@ def test_daily_report_uses_single_file_send_and_never_two_txt_attachments() -> N
 
 
 def test_daily_report_pagination_persistence_db_methods_are_present() -> None:
-    database_source = Path("app/services/database.py").read_text(encoding="utf-8")
+    database_source = Path("app/services/postgres_repository.py").read_text(encoding="utf-8")
+    schema_source = Path("app/services/postgres_schema_v1.py").read_text(encoding="utf-8")
 
-    assert "CREATE TABLE IF NOT EXISTS daily_report_pagination_state" in database_source
+    assert "CREATE TABLE daily_report_pagination_state" in schema_source
     assert "async def upsert_daily_report_pagination_state(" in database_source
     assert "async def get_daily_report_pagination_state(" in database_source
     assert "async def update_daily_report_pagination_current_index(" in database_source

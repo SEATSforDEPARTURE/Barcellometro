@@ -1,25 +1,22 @@
 import asyncio
 import json
 
-from tests._sqlite_stub import ensure_sqlite_stub
 
-ensure_sqlite_stub()
+from psycopg import IntegrityError
 
-import aiosqlite
-
-from app.services.database import DatabaseService
+from tests.postgres_native.repository import NativeTestRepository
 
 
 def test_close_open_voice_sessions_filters_by_source() -> None:
     async def _run() -> None:
-        db = DatabaseService(":memory:")
+        db = NativeTestRepository()
         await db.connect()
-        await db.initialize_schema()
+        await db.initialize_test_schema()
 
         await db.execute(
             """
             INSERT INTO voice_sessions (voice_session_id, guild_id, voice_channel_id, started_ts, ended_ts, meta_json)
-            VALUES (?, ?, ?, ?, NULL, ?)
+            VALUES (%s, %s, %s, %s, NULL, %s)
             """,
             (
                 "session-a",
@@ -32,7 +29,7 @@ def test_close_open_voice_sessions_filters_by_source() -> None:
         await db.execute(
             """
             INSERT INTO voice_sessions (voice_session_id, guild_id, voice_channel_id, started_ts, ended_ts, meta_json)
-            VALUES (?, ?, ?, ?, NULL, ?)
+            VALUES (%s, %s, %s, %s, NULL, %s)
             """,
             (
                 "session-b",
@@ -45,7 +42,7 @@ def test_close_open_voice_sessions_filters_by_source() -> None:
         await db.execute(
             """
             INSERT INTO voice_sessions (voice_session_id, guild_id, voice_channel_id, started_ts, ended_ts, meta_json)
-            VALUES (?, ?, ?, ?, NULL, NULL)
+            VALUES (%s, %s, %s, %s, NULL, NULL)
             """,
             (
                 "session-c",
@@ -59,9 +56,9 @@ def test_close_open_voice_sessions_filters_by_source() -> None:
         updated = await db.close_open_voice_sessions(ended_ts=ended_ts, source="voice_ingest")
         assert updated == 1
 
-        row_a = await db.fetchone("SELECT ended_ts FROM voice_sessions WHERE voice_session_id = ?", ("session-a",))
-        row_b = await db.fetchone("SELECT ended_ts FROM voice_sessions WHERE voice_session_id = ?", ("session-b",))
-        row_c = await db.fetchone("SELECT ended_ts FROM voice_sessions WHERE voice_session_id = ?", ("session-c",))
+        row_a = await db.fetchone("SELECT ended_ts FROM voice_sessions WHERE voice_session_id = %s", ("session-a",))
+        row_b = await db.fetchone("SELECT ended_ts FROM voice_sessions WHERE voice_session_id = %s", ("session-b",))
+        row_c = await db.fetchone("SELECT ended_ts FROM voice_sessions WHERE voice_session_id = %s", ("session-c",))
 
         assert row_a is not None and row_a["ended_ts"] == ended_ts
         assert row_b is not None and row_b["ended_ts"] is None
@@ -74,28 +71,28 @@ def test_close_open_voice_sessions_filters_by_source() -> None:
 
 def test_close_open_voice_sessions_without_source_closes_all() -> None:
     async def _run() -> None:
-        db = DatabaseService(":memory:")
+        db = NativeTestRepository()
         await db.connect()
-        await db.initialize_schema()
+        await db.initialize_test_schema()
 
         await db.execute(
             """
             INSERT INTO voice_sessions (voice_session_id, guild_id, voice_channel_id, started_ts, ended_ts, meta_json)
-            VALUES (?, ?, ?, ?, NULL, ?)
+            VALUES (%s, %s, %s, %s, NULL, %s)
             """,
             ("session-a", "guild-1", "voice-1", "2026-01-01T10:00:00+00:00", json.dumps({"source": "voice_ingest"})),
         )
         await db.execute(
             """
             INSERT INTO voice_sessions (voice_session_id, guild_id, voice_channel_id, started_ts, ended_ts, meta_json)
-            VALUES (?, ?, ?, ?, NULL, ?)
+            VALUES (%s, %s, %s, %s, NULL, %s)
             """,
             ("session-b", "guild-1", "voice-2", "2026-01-01T11:00:00+00:00", "{}"),
         )
         await db.execute(
             """
             INSERT INTO voice_sessions (voice_session_id, guild_id, voice_channel_id, started_ts, ended_ts, meta_json)
-            VALUES (?, ?, ?, ?, NULL, NULL)
+            VALUES (%s, %s, %s, %s, NULL, NULL)
             """,
             ("session-c", "guild-1", "voice-3", "2026-01-01T12:00:00+00:00"),
         )
@@ -115,9 +112,9 @@ def test_close_open_voice_sessions_without_source_closes_all() -> None:
 
 def test_unique_active_voice_session_per_channel() -> None:
     async def _run() -> None:
-        db = DatabaseService(":memory:")
+        db = NativeTestRepository()
         await db.connect()
-        await db.initialize_schema()
+        await db.initialize_test_schema()
 
         await db.start_voice_session(
             voice_session_id="session-a",
@@ -136,7 +133,7 @@ def test_unique_active_voice_session_per_channel() -> None:
                 started_ts="2026-01-01T10:05:00+00:00",
                 meta={"source": "voice_ingest"},
             )
-        except aiosqlite.IntegrityError:
+        except IntegrityError:
             duplicate_failed = True
 
         assert duplicate_failed is True
@@ -145,7 +142,7 @@ def test_unique_active_voice_session_per_channel() -> None:
             """
             SELECT COUNT(*) AS c
             FROM voice_sessions
-            WHERE guild_id = ? AND voice_channel_id = ? AND ended_ts IS NULL
+            WHERE guild_id = %s AND voice_channel_id = %s AND ended_ts IS NULL
             """,
             ("guild-1", "voice-1"),
         )

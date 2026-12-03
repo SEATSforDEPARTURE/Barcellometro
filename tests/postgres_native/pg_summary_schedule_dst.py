@@ -2,7 +2,7 @@ import asyncio
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
-from app.services.database import DatabaseService
+from tests.postgres_native.repository import NativeTestRepository
 
 ROME_TZ = ZoneInfo("Europe/Rome")
 
@@ -17,9 +17,9 @@ def _rome_hhmm(iso_utc: str) -> str:
 
 def test_channel_summary_daily_1440min_remains_same_local_time_across_dst() -> None:
     async def _run() -> None:
-        db = DatabaseService(":memory:")
+        db = NativeTestRepository()
         await db.connect()
-        await db.initialize_schema()
+        await db.initialize_test_schema()
 
         sid = await db.create_channel_summary_schedule(
             guild_id="g",
@@ -47,9 +47,9 @@ def test_channel_summary_daily_1440min_remains_same_local_time_across_dst() -> N
 
 def test_server_summary_daily_1440min_remains_same_local_time_across_dst() -> None:
     async def _run() -> None:
-        db = DatabaseService(":memory:")
+        db = NativeTestRepository()
         await db.connect()
-        await db.initialize_schema()
+        await db.initialize_test_schema()
 
         sid = await db.create_server_summary_schedule(
             guild_id="g",
@@ -76,9 +76,9 @@ def test_server_summary_daily_1440min_remains_same_local_time_across_dst() -> No
 
 def test_channel_summary_daily_1day_remains_same_local_time_across_dst() -> None:
     async def _run() -> None:
-        db = DatabaseService(":memory:")
+        db = NativeTestRepository()
         await db.connect()
-        await db.initialize_schema()
+        await db.initialize_test_schema()
 
         sid = await db.create_channel_summary_schedule(
             guild_id="g",
@@ -106,9 +106,9 @@ def test_channel_summary_daily_1day_remains_same_local_time_across_dst() -> None
 
 def test_channel_summary_daily_24hours_remains_same_local_time_across_dst() -> None:
     async def _run() -> None:
-        db = DatabaseService(":memory:")
+        db = NativeTestRepository()
         await db.connect()
-        await db.initialize_schema()
+        await db.initialize_test_schema()
 
         sid = await db.create_channel_summary_schedule(
             guild_id="g",
@@ -136,9 +136,9 @@ def test_channel_summary_daily_24hours_remains_same_local_time_across_dst() -> N
 
 def test_channel_summary_pre_dst_non_regression() -> None:
     async def _run() -> None:
-        db = DatabaseService(":memory:")
+        db = NativeTestRepository()
         await db.connect()
-        await db.initialize_schema()
+        await db.initialize_test_schema()
 
         sid = await db.create_channel_summary_schedule(
             guild_id="g",
@@ -166,9 +166,9 @@ def test_channel_summary_pre_dst_non_regression() -> None:
 
 def test_summary_schedule_one_shot_marks_completed() -> None:
     async def _run() -> None:
-        db = DatabaseService(":memory:")
+        db = NativeTestRepository()
         await db.connect()
-        await db.initialize_schema()
+        await db.initialize_test_schema()
 
         channel_sid = await db.create_channel_summary_schedule(
             guild_id="g",

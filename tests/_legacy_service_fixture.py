@@ -5,7 +5,7 @@ Keep the old fixture's database and schema until the native integration test
 migration is complete. Never import this module from app or maintenance.
 This is not a PostgreSQL emulator and cannot validate PostgreSQL semantics.
 """
-from app.services.database import DatabaseService
+from tests._legacy_sqlite_reference import DatabaseService
 from app.services.postgres_repository import PostgresRepository
 from app.services.scheduled_publications import TABLES
 

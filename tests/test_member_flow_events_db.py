@@ -3,11 +3,7 @@ from __future__ import annotations
 import asyncio
 
 
-from tests._sqlite_stub import ensure_sqlite_stub
-
-ensure_sqlite_stub()
-
-from app.services.database import DatabaseService
+from tests._legacy_sqlite_reference import DatabaseService
 
 
 def test_member_flow_events_schema_is_created(tmp_path) -> None:

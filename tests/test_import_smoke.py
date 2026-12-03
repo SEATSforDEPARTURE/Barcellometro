@@ -4,7 +4,7 @@ import types
 
 
 def test_import_smoke_scheduler_campaign_bot() -> None:
-    sys.modules.setdefault("aiosqlite", types.ModuleType("aiosqlite"))
+
 
     openai_module = types.ModuleType("openai")
     openai_module.AsyncOpenAI = object

@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 
 import pytest
 
-from app.services.database import DatabaseService
+from tests._legacy_sqlite_reference import DatabaseService
 from app.services.postgres_repository import PostgresRepository
 from app.services.postgres_schema_v1 import (
     TABLE_DDL, INDEX_DDL, TABLE_NAMES, IDENTITY_TABLES, NULLABLE_UNIQUE_TABLES,

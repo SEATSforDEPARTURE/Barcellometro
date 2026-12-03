@@ -6,8 +6,6 @@ from types import SimpleNamespace
 
 import discord
 
-if "aiosqlite" not in sys.modules:
-    sys.modules["aiosqlite"] = types.SimpleNamespace(Connection=object)
 
 from app.plugins.commands_modular.riassunto import (
     _build_period_prefix,

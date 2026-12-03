@@ -43,7 +43,7 @@ def _stub_module(name: str, **attrs: object) -> types.ModuleType:
 
 @pytest.fixture
 def stub_optional_dependencies(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setitem(sys.modules, "aiosqlite", _stub_module("aiosqlite", Row=dict, Connection=object, connect=object))
+
     monkeypatch.setitem(sys.modules, "openai", _stub_module("openai", AsyncOpenAI=object))
     monkeypatch.setitem(sys.modules, "httpx", _stub_module("httpx", AsyncClient=_StubAsyncClient, Client=_StubSyncClient))
     monkeypatch.setitem(sys.modules, "faster_whisper", _stub_module("faster_whisper", WhisperModel=_StubWhisperModel))

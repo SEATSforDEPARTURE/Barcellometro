@@ -5,9 +5,6 @@ from zoneinfo import ZoneInfo
 
 import discord
 
-from tests._sqlite_stub import ensure_sqlite_stub
-
-ensure_sqlite_stub()
 
 from tests._legacy_service_fixture import LegacyServiceFixture as DatabaseService
 from app.services.footer import get_footer_meta

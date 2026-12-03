@@ -10,10 +10,6 @@ import types
 from datetime import datetime, time, timedelta, timezone
 from typing import Any, Optional
 
-try:
-    import aiosqlite  # type: ignore[import-not-found]
-except ModuleNotFoundError:  # pragma: no cover - exercised via test environment shims
-    aiosqlite = None  # type: ignore[assignment]
 from zoneinfo import ZoneInfo
 from app.services.scheduler_utils import calculate_next_summary_schedule_run_utc
 
@@ -114,30 +110,22 @@ async def _sqlite_fallback_connect(path: str) -> _AsyncConnectionWrapper:
     return _AsyncConnectionWrapper(path)
 
 
-def _resolve_aiosqlite_module() -> Any:
-    candidate = aiosqlite
-    connect_fn = getattr(candidate, "connect", None)
-    row_type = getattr(candidate, "Row", None)
-    if candidate is not None and callable(connect_fn) and row_type is not None:
-        return candidate
-    return types.SimpleNamespace(
-        connect=_sqlite_fallback_connect,
-        Row=sqlite3.Row,
-        Connection=_AsyncConnectionWrapper,
-        IntegrityError=sqlite3.IntegrityError,
-    )
-
-
-aiosqlite = _resolve_aiosqlite_module()
+# Frozen historical fixture: standard-library SQLite only, not a runtime backend.
+sqlite_adapter = types.SimpleNamespace(
+    connect=_sqlite_fallback_connect,
+    Row=sqlite3.Row,
+    Connection=_AsyncConnectionWrapper,
+    IntegrityError=sqlite3.IntegrityError,
+)
 
 
 class DatabaseService:
     def __init__(self, db_path: str) -> None:
         self.db_path = db_path
-        self._conn: Optional[aiosqlite.Connection] = None
+        self._conn: Optional[sqlite_adapter.Connection] = None
 
     async def connect(self) -> None:
-        self._conn = await aiosqlite.connect(self.db_path)
+        self._conn = await sqlite_adapter.connect(self.db_path)
         await self._conn.execute("PRAGMA journal_mode=WAL;")
         await self._conn.execute("PRAGMA busy_timeout=5000;")
         await self._conn.execute("PRAGMA synchronous=NORMAL;")
@@ -1514,14 +1502,14 @@ class DatabaseService:
                     values.append(candidate)
         return list(dict.fromkeys(values))
 
-    def _normalize_trigger_phrase_row(self, row: aiosqlite.Row) -> dict[str, Any]:
+    def _normalize_trigger_phrase_row(self, row: sqlite_adapter.Row) -> dict[str, Any]:
         data = dict(row)
         data["allowed_role_ids"] = self._parse_allowed_role_ids(data.get("allowed_role_ids"))
         cooldown = data.get("cooldown_seconds")
         data["cooldown_seconds"] = int(cooldown) if cooldown is not None else None
         return data
 
-    def _normalize_member_flow_event_row(self, row: aiosqlite.Row) -> dict[str, Any]:
+    def _normalize_member_flow_event_row(self, row: sqlite_adapter.Row) -> dict[str, Any]:
         data = dict(row)
         try:
             metadata = json.loads(str(data.get("metadata_json") or "{}"))
@@ -1553,15 +1541,15 @@ class DatabaseService:
                 )
                 await asyncio.sleep(_LOCKED_BACKOFF_SECONDS * attempt)
 
-    async def fetchone(self, query: str, params: tuple[Any, ...] = ()) -> Optional[aiosqlite.Row]:
+    async def fetchone(self, query: str, params: tuple[Any, ...] = ()) -> Optional[sqlite_adapter.Row]:
         assert self._conn is not None
-        self._conn.row_factory = aiosqlite.Row
+        self._conn.row_factory = sqlite_adapter.Row
         async with self._conn.execute(query, params) as cursor:
             return await cursor.fetchone()
 
-    async def fetchall(self, query: str, params: tuple[Any, ...] = ()) -> list[aiosqlite.Row]:
+    async def fetchall(self, query: str, params: tuple[Any, ...] = ()) -> list[sqlite_adapter.Row]:
         assert self._conn is not None
-        self._conn.row_factory = aiosqlite.Row
+        self._conn.row_factory = sqlite_adapter.Row
         async with self._conn.execute(query, params) as cursor:
             return await cursor.fetchall()
 
@@ -1711,7 +1699,7 @@ class DatabaseService:
         channel_id: str,
         window_minutes: int,
         window_end_ts: str,
-    ) -> Optional[aiosqlite.Row]:
+    ) -> Optional[sqlite_adapter.Row]:
         return await self.fetchone(
             """
             SELECT * FROM barcello_snapshots
@@ -1726,7 +1714,7 @@ class DatabaseService:
         channel_id: str,
         window_minutes: int,
         window_end_ts: str,
-    ) -> Optional[aiosqlite.Row]:
+    ) -> Optional[sqlite_adapter.Row]:
         return await self.fetchone(
             """
             SELECT * FROM barcello_snapshots
@@ -1745,7 +1733,7 @@ class DatabaseService:
         window_end_ts: str,
         *,
         limit: int = 48,
-    ) -> list[aiosqlite.Row]:
+    ) -> list[sqlite_adapter.Row]:
         return await self.fetchall(
             """
             SELECT window_end_ts, score
@@ -1870,7 +1858,7 @@ class DatabaseService:
             (guild_id, channel_id, window_end_ts, items_json),
         )
 
-    async def list_barcello_feedback(self, days: int = 30) -> list[aiosqlite.Row]:
+    async def list_barcello_feedback(self, days: int = 30) -> list[sqlite_adapter.Row]:
         return await self.fetchall(
             """
             SELECT *
@@ -1881,7 +1869,7 @@ class DatabaseService:
             (f"-{days} days",),
         )
 
-    async def fetch_barcello_feedback(self, *, time_from: str, time_to: str) -> list[aiosqlite.Row]:
+    async def fetch_barcello_feedback(self, *, time_from: str, time_to: str) -> list[sqlite_adapter.Row]:
         return await self.fetchall(
             """
             SELECT *
@@ -1898,7 +1886,7 @@ class DatabaseService:
         channel_id: str,
         window_minutes: int,
         window_end_ts: str,
-    ) -> Optional[aiosqlite.Row]:
+    ) -> Optional[sqlite_adapter.Row]:
         return await self.fetchone(
             """
             SELECT * FROM barcello_snapshots
@@ -1914,7 +1902,7 @@ class DatabaseService:
         start_ts: str,
         end_ts: str,
         limit: int = 1000,
-    ) -> list[aiosqlite.Row]:
+    ) -> list[sqlite_adapter.Row]:
         return await self.fetchall(
             """
             SELECT * FROM messages
@@ -1972,7 +1960,7 @@ class DatabaseService:
         buckets: int,
         per_bucket_limit: int,
         include_bots: bool = True,
-    ) -> list[aiosqlite.Row]:
+    ) -> list[sqlite_adapter.Row]:
         start_dt = datetime.fromisoformat(start_ts.replace("Z", "+00:00"))
         end_dt = datetime.fromisoformat(end_ts.replace("Z", "+00:00"))
         if end_dt < start_dt:
@@ -1995,7 +1983,7 @@ class DatabaseService:
             base_query += " AND COALESCE(u.is_bot, 0) = 0"
         base_query += " ORDER BY m.ts ASC LIMIT ?"
 
-        rows: list[aiosqlite.Row] = []
+        rows: list[sqlite_adapter.Row] = []
         bucket_counts: list[int] = []
         for idx in range(bucket_count):
             bucket_start = start_dt + timedelta(seconds=idx * bucket_size)
@@ -2012,7 +2000,7 @@ class DatabaseService:
             bucket_counts.append(len(bucket_rows))
             rows.extend(bucket_rows)
 
-        deduped: list[aiosqlite.Row] = []
+        deduped: list[sqlite_adapter.Row] = []
         seen_message_ids: set[str] = set()
         seen_fallback_keys: set[tuple[str, str, str]] = set()
         for row in rows:
@@ -2384,7 +2372,7 @@ class DatabaseService:
         start_ts: str,
         end_ts: str,
         limit: int = 1000,
-    ) -> list[aiosqlite.Row]:
+    ) -> list[sqlite_adapter.Row]:
         return await self.fetchall(
             """
             SELECT * FROM events
@@ -2401,7 +2389,7 @@ class DatabaseService:
         channel_id: str,
         start_ts: str,
         end_ts: str,
-    ) -> Optional[aiosqlite.Row]:
+    ) -> Optional[sqlite_adapter.Row]:
         return await self.fetchone(
             """
             SELECT ts, message_id
@@ -2472,7 +2460,7 @@ class DatabaseService:
         *,
         channel_id: str,
         message_id: str,
-    ) -> Optional[aiosqlite.Row]:
+    ) -> Optional[sqlite_adapter.Row]:
         return await self.fetchone(
             """
             SELECT message_id, author_id, content, ts, embeds_json
@@ -2511,7 +2499,7 @@ class DatabaseService:
         voice_channel_id: str,
         start_ts: str,
         end_ts: str,
-    ) -> list[aiosqlite.Row]:
+    ) -> list[sqlite_adapter.Row]:
         return await self.fetchall(
             """
             SELECT voice_session_id, started_ts, ended_ts, meta_json
@@ -2588,7 +2576,7 @@ class DatabaseService:
         voice_channel_id: str,
         user_id: str,
         before_ts: str,
-    ) -> Optional[aiosqlite.Row]:
+    ) -> Optional[sqlite_adapter.Row]:
         return await self.fetchone(
             """
             SELECT event_id, ts, meta_json
@@ -2609,7 +2597,7 @@ class DatabaseService:
         *,
         channel_id: str,
         ts: str,
-    ) -> Optional[aiosqlite.Row]:
+    ) -> Optional[sqlite_adapter.Row]:
         return await self.fetchone(
             """
             SELECT ts, event_type, actor_id, meta_json
@@ -2621,7 +2609,7 @@ class DatabaseService:
             (channel_id, ts, "voice.privacy_on", "voice.privacy_off"),
         )
 
-    async def fetch_enabled_channels(self) -> list[aiosqlite.Row]:
+    async def fetch_enabled_channels(self) -> list[sqlite_adapter.Row]:
         return await self.fetchall(
             "SELECT channel_id, guild_id, name, type FROM channels WHERE enabled = 1"
         )
@@ -2684,7 +2672,7 @@ class DatabaseService:
             data[str(row["trigger_key"])] = bool(row["enabled"])
         return data
 
-    async def list_enabled_trigger_channels(self, trigger_key: str) -> list[aiosqlite.Row]:
+    async def list_enabled_trigger_channels(self, trigger_key: str) -> list[sqlite_adapter.Row]:
         return await self.fetchall(
             "SELECT guild_id, channel_id FROM trigger_channels WHERE trigger_key = ? AND enabled = 1",
             (trigger_key,),
@@ -2774,7 +2762,7 @@ class DatabaseService:
             (guild_id, channel_id, candidate_color, candidate_since_ts),
         )
 
-    async def list_barcello_recovery_armed_channels(self) -> list[aiosqlite.Row]:
+    async def list_barcello_recovery_armed_channels(self) -> list[sqlite_adapter.Row]:
         return await self.fetchall(
             """
             SELECT guild_id, channel_id
@@ -2935,7 +2923,7 @@ class DatabaseService:
         self,
         guild_id: str,
         channel_id: str | None = None,
-    ) -> list[aiosqlite.Row]:
+    ) -> list[sqlite_adapter.Row]:
         if channel_id is None:
             return await self.fetchall(
                 """
@@ -3015,7 +3003,7 @@ class DatabaseService:
         await self._conn.commit()
         return int(cursor.rowcount or 0) > 0
 
-    async def list_due_trigger_barcello_schedules(self, now_iso: str) -> list[aiosqlite.Row]:
+    async def list_due_trigger_barcello_schedules(self, now_iso: str) -> list[sqlite_adapter.Row]:
         return await self.fetchall(
             """
             SELECT *
@@ -3798,43 +3786,43 @@ class DatabaseService:
             (guild_id, user_id),
         )
 
-    async def fetch_role_policies(self, guild_id: str, role_id: str) -> list[aiosqlite.Row]:
+    async def fetch_role_policies(self, guild_id: str, role_id: str) -> list[sqlite_adapter.Row]:
         return await self.fetchall(
             "SELECT command, usage_limit, cooldown_seconds FROM role_policies WHERE guild_id = ? AND role_id = ?",
             (guild_id, role_id),
         )
 
-    async def fetch_user_policies(self, guild_id: str, user_id: str) -> list[aiosqlite.Row]:
+    async def fetch_user_policies(self, guild_id: str, user_id: str) -> list[sqlite_adapter.Row]:
         return await self.fetchall(
             "SELECT command, usage_limit, cooldown_seconds FROM user_policies WHERE guild_id = ? AND user_id = ?",
             (guild_id, user_id),
         )
 
-    async def list_role_policies(self, guild_id: str) -> list[aiosqlite.Row]:
+    async def list_role_policies(self, guild_id: str) -> list[sqlite_adapter.Row]:
         return await self.fetchall(
             "SELECT role_id, command, usage_limit, cooldown_seconds FROM role_policies WHERE guild_id = ? ORDER BY role_id, command",
             (guild_id,),
         )
 
-    async def list_user_policies(self, guild_id: str) -> list[aiosqlite.Row]:
+    async def list_user_policies(self, guild_id: str) -> list[sqlite_adapter.Row]:
         return await self.fetchall(
             "SELECT user_id, command, usage_limit, cooldown_seconds FROM user_policies WHERE guild_id = ? ORDER BY user_id, command",
             (guild_id,),
         )
 
-    async def fetch_role_policy(self, guild_id: str, role_id: str, command: str) -> Optional[aiosqlite.Row]:
+    async def fetch_role_policy(self, guild_id: str, role_id: str, command: str) -> Optional[sqlite_adapter.Row]:
         return await self.fetchone(
             "SELECT usage_limit, cooldown_seconds FROM role_policies WHERE guild_id = ? AND role_id = ? AND command = ?",
             (guild_id, role_id, command),
         )
 
-    async def fetch_user_policy(self, guild_id: str, user_id: str, command: str) -> Optional[aiosqlite.Row]:
+    async def fetch_user_policy(self, guild_id: str, user_id: str, command: str) -> Optional[sqlite_adapter.Row]:
         return await self.fetchone(
             "SELECT usage_limit, cooldown_seconds FROM user_policies WHERE guild_id = ? AND user_id = ? AND command = ?",
             (guild_id, user_id, command),
         )
 
-    async def fetch_usage_counter(self, guild_id: str, user_id: str, command: str, window_date: str) -> Optional[aiosqlite.Row]:
+    async def fetch_usage_counter(self, guild_id: str, user_id: str, command: str, window_date: str) -> Optional[sqlite_adapter.Row]:
         return await self.fetchone(
             "SELECT used_count, last_used_ts FROM usage_counters WHERE guild_id = ? AND user_id = ? AND command = ? AND window_date = ?",
             (guild_id, user_id, command, window_date),
@@ -3896,7 +3884,7 @@ class DatabaseService:
         await self._conn.commit()
         return cursor.rowcount
 
-    async def get_active_voice_session(self, guild_id: str, voice_channel_id: str) -> Optional[aiosqlite.Row]:
+    async def get_active_voice_session(self, guild_id: str, voice_channel_id: str) -> Optional[sqlite_adapter.Row]:
         return await self.fetchone(
             """
             SELECT voice_session_id, started_ts, meta_json
@@ -4100,13 +4088,13 @@ class DatabaseService:
         enabled = bool(row["enabled"]) if row else False
         await self.upsert_daily_report_channel(guild_id, channel_id, enabled, send_time_local)
 
-    async def get_daily_report_config(self, guild_id: str, channel_id: str) -> Optional[aiosqlite.Row]:
+    async def get_daily_report_config(self, guild_id: str, channel_id: str) -> Optional[sqlite_adapter.Row]:
         return await self.fetchone(
             "SELECT guild_id, channel_id, enabled, send_time_local, last_sent_local_date, last_sent_time_local, last_sent_kind FROM daily_reports WHERE guild_id = ? AND channel_id = ?",
             (guild_id, channel_id),
         )
 
-    async def list_enabled_daily_report_channels(self, guild_id: str) -> list[aiosqlite.Row]:
+    async def list_enabled_daily_report_channels(self, guild_id: str) -> list[sqlite_adapter.Row]:
         return await self.fetchall(
             "SELECT channel_id, send_time_local, last_sent_local_date, last_sent_time_local, last_sent_kind FROM daily_reports WHERE guild_id = ? AND enabled = 1",
             (guild_id,),
@@ -4171,7 +4159,7 @@ class DatabaseService:
             (message_id, channel_id, guild_id, report_type, embeds_json, metadata_json, int(current_index), now, now),
         )
 
-    async def get_daily_report_pagination_state(self, *, message_id: str) -> Optional[aiosqlite.Row]:
+    async def get_daily_report_pagination_state(self, *, message_id: str) -> Optional[sqlite_adapter.Row]:
         return await self.fetchone(
             """
             SELECT message_id, channel_id, guild_id, report_type, embeds_json, metadata_json, current_index
@@ -4231,7 +4219,7 @@ class DatabaseService:
         await self._conn.commit()
         return int(cur.lastrowid)
 
-    async def list_due_channel_summary_schedules(self, guild_id: str, now_iso: str) -> list[aiosqlite.Row]:
+    async def list_due_channel_summary_schedules(self, guild_id: str, now_iso: str) -> list[sqlite_adapter.Row]:
         return await self.fetchall(
             """
             SELECT * FROM channel_summary_schedule
@@ -4278,7 +4266,7 @@ class DatabaseService:
         raw = await self.get_setting(f"channel_summary.auto.{guild_id}.{channel_id}")
         return str(raw or "0").strip() == "1"
 
-    async def list_channel_summary_schedules(self, guild_id: str, channel_id: str) -> list[aiosqlite.Row]:
+    async def list_channel_summary_schedules(self, guild_id: str, channel_id: str) -> list[sqlite_adapter.Row]:
         return await self.fetchall(
             """
             SELECT id, type, embed_section, start_ts, end_ts, publish_at, repeat_every_value, repeat_every_unit, status, last_run_at, next_run_at
@@ -4289,7 +4277,7 @@ class DatabaseService:
             (guild_id, channel_id),
         )
 
-    async def get_channel_summary_schedule(self, *, schedule_id: int, guild_id: str, channel_id: str) -> Optional[aiosqlite.Row]:
+    async def get_channel_summary_schedule(self, *, schedule_id: int, guild_id: str, channel_id: str) -> Optional[sqlite_adapter.Row]:
         return await self.fetchone(
             """
             SELECT id, guild_id, channel_id, type, embed_section, start_ts, end_ts, publish_at,
@@ -4408,7 +4396,7 @@ class DatabaseService:
         await self._conn.commit()
         return int(cur.lastrowid)
 
-    async def list_due_server_summary_schedules(self, guild_id: str, now_iso: str) -> list[aiosqlite.Row]:
+    async def list_due_server_summary_schedules(self, guild_id: str, now_iso: str) -> list[sqlite_adapter.Row]:
         return await self.fetchall(
             """
             SELECT * FROM server_summary_schedule
@@ -4448,7 +4436,7 @@ class DatabaseService:
                 (now.isoformat(), now.isoformat(), now.isoformat(), schedule_id),
             )
 
-    async def list_server_summary_schedules(self, guild_id: str) -> list[aiosqlite.Row]:
+    async def list_server_summary_schedules(self, guild_id: str) -> list[sqlite_adapter.Row]:
         return await self.fetchall(
             """
             SELECT id, schedule_type, start_ts, end_ts, publish_at, repeat_every_value, repeat_every_unit, enabled, status, last_run_at, next_run_at
@@ -4459,7 +4447,7 @@ class DatabaseService:
             (guild_id,),
         )
 
-    async def get_server_summary_schedule(self, *, schedule_id: int, guild_id: str) -> Optional[aiosqlite.Row]:
+    async def get_server_summary_schedule(self, *, schedule_id: int, guild_id: str) -> Optional[sqlite_adapter.Row]:
         return await self.fetchone(
             """
             SELECT id, guild_id, schedule_type, start_ts, end_ts, publish_at,
@@ -4939,7 +4927,7 @@ class DatabaseService:
         await self._conn.commit()
         return int(cursor.lastrowid)
 
-    async def list_message_campaigns(self, guild_id: str, *, include_disabled: bool = True) -> list[aiosqlite.Row]:
+    async def list_message_campaigns(self, guild_id: str, *, include_disabled: bool = True) -> list[sqlite_adapter.Row]:
         conditions = ["guild_id = ?", "deleted_at IS NULL"]
         params: list[Any] = [guild_id]
         if not include_disabled:
@@ -4947,7 +4935,7 @@ class DatabaseService:
         query = f"SELECT * FROM message_campaigns WHERE {' AND '.join(conditions)} ORDER BY id ASC"
         return await self.fetchall(query, tuple(params))
 
-    async def get_message_campaign(self, guild_id: str, campaign_id: int) -> Optional[aiosqlite.Row]:
+    async def get_message_campaign(self, guild_id: str, campaign_id: int) -> Optional[sqlite_adapter.Row]:
         return await self.fetchone(
             """
             SELECT * FROM message_campaigns
@@ -5219,7 +5207,7 @@ class DatabaseService:
         await self._conn.commit()
         return int(cursor.lastrowid)
 
-    async def list_campaign_content_configs(self, guild_id: str, *, include_disabled: bool = True) -> list[aiosqlite.Row]:
+    async def list_campaign_content_configs(self, guild_id: str, *, include_disabled: bool = True) -> list[sqlite_adapter.Row]:
         conditions = ["guild_id = ?", "deleted_at IS NULL"]
         params: list[Any] = [guild_id]
         if not include_disabled:
@@ -5227,7 +5215,7 @@ class DatabaseService:
         query = f"SELECT * FROM campaign_content_configs WHERE {' AND '.join(conditions)} ORDER BY id ASC"
         return await self.fetchall(query, tuple(params))
 
-    async def get_campaign_content_config(self, guild_id: str, config_id: int) -> Optional[aiosqlite.Row]:
+    async def get_campaign_content_config(self, guild_id: str, config_id: int) -> Optional[sqlite_adapter.Row]:
         return await self.fetchone(
             """
             SELECT * FROM campaign_content_configs
@@ -5241,7 +5229,7 @@ class DatabaseService:
         guild_id: str,
         channel_id: str,
         service_type: str,
-    ) -> Optional[aiosqlite.Row]:
+    ) -> Optional[sqlite_adapter.Row]:
         return await self.fetchone(
             """
             SELECT *
@@ -5260,7 +5248,7 @@ class DatabaseService:
         service_type: str,
         channel_id: Optional[str] = None,
         include_disabled: bool = True,
-    ) -> list[aiosqlite.Row]:
+    ) -> list[sqlite_adapter.Row]:
         conditions = ["guild_id = ?", "service_type = ?", "deleted_at IS NULL"]
         params: list[Any] = [guild_id, service_type]
         if channel_id is not None:
@@ -5463,7 +5451,7 @@ class DatabaseService:
             (message_id, guild_id, channel_id, service_type, config_id, embeds_json, metadata_json, current_index, now, now),
         )
 
-    async def get_campaign_content_message(self, message_id: str) -> Optional[aiosqlite.Row]:
+    async def get_campaign_content_message(self, message_id: str) -> Optional[sqlite_adapter.Row]:
         return await self.fetchone(
             """
             SELECT * FROM campaign_content_messages WHERE message_id = ?
@@ -5482,7 +5470,7 @@ class DatabaseService:
             (current_index, now, message_id),
         )
 
-    async def get_inactivity_config(self, guild_id: str) -> Optional[aiosqlite.Row]:
+    async def get_inactivity_config(self, guild_id: str) -> Optional[sqlite_adapter.Row]:
         row = await self.fetchone("SELECT * FROM inactivity_config WHERE guild_id = ?", (guild_id,))
         if row is None:
             return None
@@ -5693,7 +5681,7 @@ class DatabaseService:
         guild_id: str,
         user_id: str,
         event_type: str,
-    ) -> Optional[aiosqlite.Row]:
+    ) -> Optional[sqlite_adapter.Row]:
         return await self.fetchone(
             """
             SELECT user_id, event_type, sent_at, outcome, reason, error_summary
@@ -5705,7 +5693,7 @@ class DatabaseService:
             (guild_id, user_id, event_type),
         )
 
-    async def list_inactivity_dm_delivery_events(self, guild_id: str, *, limit: int = 10) -> list[aiosqlite.Row]:
+    async def list_inactivity_dm_delivery_events(self, guild_id: str, *, limit: int = 10) -> list[sqlite_adapter.Row]:
         capped = max(1, min(int(limit), 50))
         return await self.fetchall(
             """
@@ -5718,7 +5706,7 @@ class DatabaseService:
             (guild_id, capped),
         )
 
-    async def get_users_dm_config(self, guild_id: str) -> Optional[aiosqlite.Row]:
+    async def get_users_dm_config(self, guild_id: str) -> Optional[sqlite_adapter.Row]:
         row = await self.fetchone("SELECT * FROM users_dm_config WHERE guild_id = ?", (guild_id,))
         if row is None:
             return None
@@ -5817,7 +5805,7 @@ class DatabaseService:
         guild_id: str,
         user_id: str,
         event_type: str,
-    ) -> Optional[aiosqlite.Row]:
+    ) -> Optional[sqlite_adapter.Row]:
         return await self.fetchone(
             """
             SELECT user_id, event_type, sent_at, outcome, reason, error_summary
@@ -5882,7 +5870,7 @@ class DatabaseService:
             "latest_fail": dict(latest_fail) if latest_fail else None,
         }
 
-    async def list_users_dm_delivery_events(self, guild_id: str, *, limit: int = 10) -> list[aiosqlite.Row]:
+    async def list_users_dm_delivery_events(self, guild_id: str, *, limit: int = 10) -> list[sqlite_adapter.Row]:
         capped = max(1, min(int(limit), 50))
         return await self.fetchall(
             """
@@ -5910,7 +5898,7 @@ class DatabaseService:
     async def delete_inactivity_role_policy(self, guild_id: str, role_id: str) -> None:
         await self.execute("DELETE FROM inactivity_role_policies WHERE guild_id = ? AND role_id = ?", (guild_id, role_id))
 
-    async def list_inactivity_role_policies(self, guild_id: str) -> list[aiosqlite.Row]:
+    async def list_inactivity_role_policies(self, guild_id: str) -> list[sqlite_adapter.Row]:
         return await self.fetchall(
             "SELECT guild_id, role_id, priority, policy_json FROM inactivity_role_policies WHERE guild_id = ? ORDER BY priority DESC, role_id ASC",
             (guild_id,),
@@ -5943,7 +5931,7 @@ class DatabaseService:
     async def delete_all_inactivity_role_regress_policies(self, guild_id: str) -> None:
         await self.execute("DELETE FROM inactivity_role_regress_policies WHERE guild_id = ?", (guild_id,))
 
-    async def list_inactivity_role_regress_policies(self, guild_id: str) -> list[aiosqlite.Row]:
+    async def list_inactivity_role_regress_policies(self, guild_id: str) -> list[sqlite_adapter.Row]:
         return await self.fetchall(
             """
             SELECT guild_id, role_to_regress, role_after_regress, policy_json
@@ -5954,10 +5942,10 @@ class DatabaseService:
             (guild_id,),
         )
 
-    async def get_inactivity_user_state(self, guild_id: str, user_id: str) -> Optional[aiosqlite.Row]:
+    async def get_inactivity_user_state(self, guild_id: str, user_id: str) -> Optional[sqlite_adapter.Row]:
         return await self.fetchone("SELECT * FROM inactivity_user_state WHERE guild_id = ? AND user_id = ?", (guild_id, user_id))
 
-    async def fetch_inactivity_user_states(self, guild_id: str, user_ids: list[str]) -> dict[str, aiosqlite.Row]:
+    async def fetch_inactivity_user_states(self, guild_id: str, user_ids: list[str]) -> dict[str, sqlite_adapter.Row]:
         if not user_ids:
             return {}
         placeholders = ", ".join("?" for _ in user_ids)
@@ -5978,7 +5966,7 @@ class DatabaseService:
             (guild_id, user_id, ts_iso),
         )
 
-    async def list_inactivity_banned_states(self, guild_id: str) -> list[aiosqlite.Row]:
+    async def list_inactivity_banned_states(self, guild_id: str) -> list[sqlite_adapter.Row]:
         return await self.fetchall(
             "SELECT user_id, last_kick_at FROM inactivity_user_state WHERE guild_id = ? AND last_kick_at IS NOT NULL",
             (guild_id,),
@@ -6020,10 +6008,10 @@ class DatabaseService:
             (guild_id, user_id, unban_at, reason, now),
         )
 
-    async def list_due_temp_unbans(self, now_iso: str) -> list[aiosqlite.Row]:
+    async def list_due_temp_unbans(self, now_iso: str) -> list[sqlite_adapter.Row]:
         return await self.fetchall("SELECT guild_id, user_id, unban_at, reason, created_at FROM temp_bans WHERE unban_at <= ? ORDER BY unban_at ASC", (now_iso,))
 
-    async def list_due_manual_grace(self, now_iso: str) -> list[aiosqlite.Row]:
+    async def list_due_manual_grace(self, now_iso: str) -> list[sqlite_adapter.Row]:
         return await self.fetchall(
             """
             SELECT ma.*
@@ -6291,7 +6279,7 @@ class DatabaseService:
         row = await self.fetchone("SELECT changes() AS total")
         return int(row["total"] if row is not None else 0)
 
-    async def list_recent_kicked_users(self, guild_id: str, *, limit: int = 25) -> list[aiosqlite.Row]:
+    async def list_recent_kicked_users(self, guild_id: str, *, limit: int = 25) -> list[sqlite_adapter.Row]:
         return await self.fetchall(
             """
             SELECT * FROM moderation_actions
@@ -6309,7 +6297,7 @@ class DatabaseService:
         now_iso: str | None = None,
         created_from_iso: str | None = None,
         created_to_iso: str | None = None,
-    ) -> list[aiosqlite.Row]:
+    ) -> list[sqlite_adapter.Row]:
         now_value = now_iso or datetime.now(timezone.utc).isoformat()
         created_from_value = str(created_from_iso).strip() if created_from_iso else None
         created_to_value = str(created_to_iso).strip() if created_to_iso else None
@@ -6346,7 +6334,7 @@ class DatabaseService:
         now_iso: str | None = None,
         created_from_iso: str | None = None,
         created_to_iso: str | None = None,
-    ) -> list[aiosqlite.Row]:
+    ) -> list[sqlite_adapter.Row]:
         now_value = now_iso or datetime.now(timezone.utc).isoformat()
         created_from_value = str(created_from_iso).strip() if created_from_iso else None
         created_to_value = str(created_to_iso).strip() if created_to_iso else None
@@ -6378,7 +6366,7 @@ class DatabaseService:
         limit: int = 25,
         created_from_iso: str | None = None,
         created_to_iso: str | None = None,
-    ) -> list[aiosqlite.Row]:
+    ) -> list[sqlite_adapter.Row]:
         created_from_value = str(created_from_iso).strip() if created_from_iso else None
         created_to_value = str(created_to_iso).strip() if created_to_iso else None
         return await self.fetchall(
@@ -6454,7 +6442,7 @@ class DatabaseService:
         )
         return row is not None
 
-    async def fetch_inactivity_checkpoints(self, guild_id: str) -> list[aiosqlite.Row]:
+    async def fetch_inactivity_checkpoints(self, guild_id: str) -> list[sqlite_adapter.Row]:
         return await self.fetchall(
             "SELECT channel_id, start_ts, end_ts FROM inactivity_activity_checkpoints WHERE guild_id = ?",
             (guild_id,),
@@ -6740,7 +6728,7 @@ class DatabaseService:
             (guild_id, user_id, channel_id, period_start, period_end, karma_percent, trend_delta, points_total, metrics_json, computed_at),
         )
 
-    async def fetch_latest_aura_result(self, guild_id: str, user_id: str, period_start: str, period_end: str, *, channel_id: str | None = None) -> Optional[aiosqlite.Row]:
+    async def fetch_latest_aura_result(self, guild_id: str, user_id: str, period_start: str, period_end: str, *, channel_id: str | None = None) -> Optional[sqlite_adapter.Row]:
         return await self.fetchone(
             """
             SELECT * FROM aura_results
@@ -6751,7 +6739,7 @@ class DatabaseService:
             (guild_id, user_id, period_start, period_end, channel_id, channel_id),
         )
 
-    async def fetch_latest_aura_result_covering_window(self, guild_id: str, user_id: str, period_start: str, period_end: str, *, channel_id: str | None = None) -> Optional[aiosqlite.Row]:
+    async def fetch_latest_aura_result_covering_window(self, guild_id: str, user_id: str, period_start: str, period_end: str, *, channel_id: str | None = None) -> Optional[sqlite_adapter.Row]:
         return await self.fetchone(
             """
             SELECT * FROM aura_results
@@ -7341,7 +7329,7 @@ class DatabaseService:
             (guild_id, user_id, period_days, archetype_scores_json, metrics_json, computed_at),
         )
 
-    async def fetch_latest_archetype_profile(self, guild_id: str, user_id: str, period_days: int = 90) -> Optional[aiosqlite.Row]:
+    async def fetch_latest_archetype_profile(self, guild_id: str, user_id: str, period_days: int = 90) -> Optional[sqlite_adapter.Row]:
         return await self.fetchone(
             "SELECT * FROM archetype_profiles WHERE guild_id = ? AND user_id = ? AND period_days = ? ORDER BY computed_at DESC LIMIT 1",
             (guild_id, user_id, period_days),

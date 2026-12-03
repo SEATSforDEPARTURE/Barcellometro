@@ -1,11 +1,8 @@
 from pathlib import Path
 import asyncio
 
-from tests._sqlite_stub import ensure_sqlite_stub
 
-ensure_sqlite_stub()
-
-from app.services.database import DatabaseService
+from tests.postgres_native.repository import NativeTestRepository
 
 
 def test_scheduler_processes_campaign_content_services() -> None:
@@ -14,13 +11,13 @@ def test_scheduler_processes_campaign_content_services() -> None:
 
 
 def test_db_has_campaign_content_tables_and_index() -> None:
-    source = Path("app/services/database.py").read_text()
-    assert "CREATE TABLE IF NOT EXISTS campaign_content_configs" in source
-    assert "extras_json TEXT NULL" in source
+    source = Path("app/services/postgres_schema_v1.py").read_text()
+    repository = Path("app/services/postgres_repository.py").read_text()
+    assert "CREATE TABLE campaign_content_configs" in source
+    assert 'extras_json TEXT COLLATE "C"' in source
     assert "idx_campaign_content_configs_due" in source
-    assert "CREATE TABLE IF NOT EXISTS campaign_content_messages" in source
-    assert "update_campaign_content_current_index" in source
-
+    assert "CREATE TABLE campaign_content_messages" in source
+    assert "update_campaign_content_current_index" in repository
 
 
 def test_persistent_views_registration_uses_dynamic_campaign_views() -> None:
@@ -32,9 +29,9 @@ def test_persistent_views_registration_uses_dynamic_campaign_views() -> None:
 
 def test_db_lists_next_recurring_campaign_content_runs() -> None:
     async def _run() -> None:
-        db = DatabaseService(":memory:")
+        db = NativeTestRepository()
         await db.connect()
-        await db.initialize_schema()
+        await db.initialize_test_schema()
         await db.create_campaign_content_config(
             guild_id="1",
             channel_id="10",

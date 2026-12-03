@@ -4,9 +4,6 @@ from types import ModuleType
 
 import pytest
 
-from tests._sqlite_stub import ensure_sqlite_stub
-
-ensure_sqlite_stub()
 
 openai_stub = ModuleType("openai")
 openai_stub.AsyncOpenAI = object
@@ -17,7 +14,6 @@ httpx_stub.AsyncClient = object
 httpx_stub.Client = object
 sys.modules.setdefault("httpx", httpx_stub)
 
-pytest.importorskip("aiosqlite")
 
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace

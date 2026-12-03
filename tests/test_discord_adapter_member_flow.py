@@ -6,9 +6,6 @@ from datetime import datetime, timezone
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
-from tests._sqlite_stub import ensure_sqlite_stub
-
-ensure_sqlite_stub()
 
 if "openai" not in sys.modules:
     sys.modules["openai"] = SimpleNamespace(AsyncOpenAI=object)

@@ -1,9 +1,6 @@
 import asyncio
 from unittest.mock import AsyncMock
 
-from tests._sqlite_stub import ensure_sqlite_stub
-
-ensure_sqlite_stub()
 
 from tests._ai_test_dependencies import ensure_ai_test_dependencies
 

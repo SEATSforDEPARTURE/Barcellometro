@@ -9,8 +9,6 @@ from unittest.mock import AsyncMock
 from unittest.mock import Mock
 from unittest.mock import patch
 
-if "aiosqlite" not in sys.modules:
-    sys.modules["aiosqlite"] = types.SimpleNamespace(Row=dict)
 
 if "discord" not in sys.modules:
     discord_stub = types.ModuleType("discord")

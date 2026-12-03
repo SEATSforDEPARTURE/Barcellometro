@@ -4,7 +4,7 @@ import asyncio
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
-from app.services.database import DatabaseService
+from tests._legacy_sqlite_reference import DatabaseService
 from app.services.inactivity_activity_recovery import InactivityActivityRecovery, OVERLAP
 
 
