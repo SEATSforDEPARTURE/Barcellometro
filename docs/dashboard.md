@@ -34,14 +34,14 @@ Da Windows, aprire PowerShell e mantenere il tunnel attivo:
 ssh -N -L 8765:127.0.0.1:8765 criccy@IP_DEL_TUO_VPS
 ```
 
-Aprire `http://127.0.0.1:8765/` nel browser. Non aprire la porta 8765 nel firewall. Per un futuro reverse proxy HTTPS usare un'origine HTTPS esatta (`BM_DASHBOARD_ORIGIN`) e mantenere il bind loopback, conservando Host e Origin; configurazione pubblica, TLS e autorizzazioni non fanno parte di questa patch. Il proxy non deve esporre il servizio prima di una revisione sicurezza dedicata.
+Aprire `http://127.0.0.1:8765/admin` nel browser. Non aprire la porta 8765 nel firewall. Per un futuro reverse proxy HTTPS usare un'origine HTTPS esatta (`BM_DASHBOARD_ORIGIN`) e mantenere il bind loopback, conservando Host e Origin; configurazione pubblica, TLS e autorizzazioni non fanno parte di questa patch. Il proxy non deve esporre il servizio prima di una revisione sicurezza dedicata.
 
 ## Verifica
 
 ```bash
 sudo systemctl is-active barcellometro-dashboard.service
 sudo journalctl -u barcellometro-dashboard.service -n 50 --no-pager
-curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8765/api/status
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8765/admin/api/status
 ```
 
 L'ultima risposta deve essere 401 senza login. Controllare login, aggiornamento dati, temi, salvataggio preferenze e logout nel browser. Non fermare servizi o alterare DB in produzione per provare gli errori.
@@ -57,3 +57,7 @@ Prima di esporre scritture, censire tutti i comandi e i file runtime `settings/`
 ## Correzione BM-0025a
 
 ZIP sostitutivo completo della BM-0025 rifiutata, da applicare direttamente a BM-0024 (`f721ca5`). Non applicare prima la BM-0025. La diagnostica delega al boundary PostgreSQL già autorizzato; il test architetturale originale non viene modificato. I test HTTP attraversano router e middleware aiohttp in memoria senza server/socket; il test locale del trasporto HTTP resta una verifica manuale dopo deploy. I test del probe simulano driver, configurazione e gate e controllano identità, schema, ricevuta, opzioni read-only e redazione degli errori. Nessun indebolimento della policy di isolamento o della pipeline di deploy.
+
+## BM-0026 — percorso amministrativo canonico
+
+La pagina di login e il pannello sono serviti su `/admin`, asset su `/admin/static/` e API su `/admin/api/`. `/` e `/admin/` reindirizzano a `/admin`; le vecchie API non sono esposte. `BM_DASHBOARD_ORIGIN` rimane l'origine esatta, senza `/admin` (esempio `https://barcellometro.gabbiettadorata.it`). Il reverse proxy inoltra il percorso senza riscriverlo: `reverse_proxy 127.0.0.1:8765`. Il cookie ha un nuovo nome e Path `/admin`; il login cancella il vecchio cookie e occorre autenticarsi di nuovo. Il servizio resta loopback-only. Dopo il deploy riavviare manualmente la dashboard. Nessuna modifica al bot, allo schema, al deploy o alle credenziali.

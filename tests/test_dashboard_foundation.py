@@ -51,32 +51,37 @@ def test_auth_and_status_boundary():
         app = server.create_app((salt, server.password_digest('a secure password', salt)), origin, probe)
         app.freeze()
         headers = {'Host': '127.0.0.1:8765', 'Origin': origin}
-        r = await dispatch(app, 'GET', '/', headers)
+        r = await dispatch(app, 'GET', '/admin', headers)
         assert isinstance(r, web.FileResponse) and r._path == server.STATIC / 'login.html'
         assert 'Accedi al pannello' in r._path.read_text()
         assert r.headers['Cache-Control'] == 'no-store'
         assert 'frame-ancestors' in r.headers['Content-Security-Policy']
-        assert (await dispatch(app, 'GET', '/api/status', headers)).status == 401
+        assert (await dispatch(app, 'GET', '/admin/api/status', headers)).status == 401
         assert not calls
-        assert (await dispatch(app, 'GET', '/', {'Host': 'evil.test'})).status == 403
-        assert (await dispatch(app, 'POST', '/api/login', {'Host':headers['Host']}, {'password':'a secure password'})).status == 403
-        assert (await dispatch(app, 'POST', '/api/login', headers, {'password':'wrong'})).status == 401
-        r = await dispatch(app, 'POST', '/api/login', headers, {'password':'a secure password'})
+        assert (await dispatch(app, 'GET', '/admin', {'Host': 'evil.test'})).status == 403
+        assert (await dispatch(app, 'POST', '/admin/api/login', {'Host':headers['Host']}, {'password':'a secure password'})).status == 403
+        assert (await dispatch(app, 'POST', '/admin/api/login', headers, {'password':'wrong'})).status == 401
+        r = await dispatch(app, 'POST', '/admin/api/login', headers, {'password':'a secure password'})
         assert r.status == 200
         cookie = r.cookies[server.COOKIE]
         assert cookie['httponly'] and cookie['samesite'] == 'Strict'
         assert not cookie['secure']
+        assert cookie['path'] == '/admin'
+        assert r.cookies[server.LEGACY_COOKIE]['max-age'] == '0'
         authed = {**headers, 'Cookie': f'{server.COOKIE}={cookie.value}'}
-        r = await dispatch(app, 'GET', '/', authed)
+        r = await dispatch(app, 'GET', '/admin', authed)
         assert isinstance(r, web.FileResponse) and r._path == server.STATIC / 'index.html'
         assert 'Servizi e diagnostica' in r._path.read_text()
         for _ in range(2):
-            r = await dispatch(app, 'GET', '/api/status', authed)
+            r = await dispatch(app, 'GET', '/admin/api/status', authed)
             assert r.status == 200 and json.loads(r.text)['database'] == 'active'
         assert len(calls) == 1
-        assert (await dispatch(app, 'POST', '/api/logout', {**authed,'Origin':'https://evil.test'})).status == 403
-        assert (await dispatch(app, 'POST', '/api/logout', authed)).status == 200
-        assert (await dispatch(app, 'GET', '/api/status', authed)).status == 401
+        assert (await dispatch(app, 'POST', '/admin/api/logout', {**authed,'Origin':'https://evil.test'})).status == 403
+        r = await dispatch(app, 'POST', '/admin/api/logout', authed)
+        assert r.status == 200
+        assert r.cookies[server.COOKIE]['path'] == '/admin'
+        assert r.cookies[server.COOKIE]['max-age'] == '0'
+        assert (await dispatch(app, 'GET', '/admin/api/status', authed)).status == 401
     asyncio.run(run())
 
 
@@ -87,11 +92,11 @@ def test_rate_limit_and_secure_cookie():
         app = server.create_app((salt, server.password_digest('correct password', salt)), origin)
         app.freeze()
         h = {'Host':'bm.example.invalid','Origin':origin}
-        r = await dispatch(app, 'POST', '/api/login', h, {'password':'correct password'})
+        r = await dispatch(app, 'POST', '/admin/api/login', h, {'password':'correct password'})
         assert r.status == 200 and r.cookies[server.COOKIE]['secure']
         for _ in range(5):
-            assert (await dispatch(app, 'POST', '/api/login', h, {'password':'wrong'})).status == 401
-        assert (await dispatch(app, 'POST', '/api/login', h, {'password':'correct password'})).status == 429
+            assert (await dispatch(app, 'POST', '/admin/api/login', h, {'password':'wrong'})).status == 401
+        assert (await dispatch(app, 'POST', '/admin/api/login', h, {'password':'correct password'})).status == 429
     asyncio.run(run())
 
 
@@ -199,3 +204,39 @@ def test_database_probe_read_only_and_fail_closed(monkeypatch, fault):
     assert all(sql.lstrip().upper().startswith('SELECT ') for sql in statements)
     assert len(statements) == (1 if fault in {'database', 'role', 'version'} else 2 if fault == 'schema' else 3)
     context.__aexit__.assert_awaited_once()
+
+
+def test_admin_canonical_routes_and_old_endpoints_removed():
+    async def run():
+        app = server.create_app((b'', ''), 'https://bm.example.invalid')
+        app.freeze()
+        headers = {'Host': 'bm.example.invalid', 'Origin': 'https://bm.example.invalid'}
+        for path in ('/', '/admin/'):
+            for method in ('GET', 'HEAD'):
+                r = await dispatch(app, method, path, headers)
+                assert r.status == 302 and r.headers['Location'] == '/admin'
+                assert r.headers['Cache-Control'] == 'no-store'
+        assert (await dispatch(app, 'GET', '/', {'Host':'evil.test'})).status == 403
+        for method, path in [('GET', '/api/status'), ('POST', '/api/login'),
+                             ('POST', '/api/logout'), ('GET', '/static/dashboard.js')]:
+            assert (await dispatch(app, method, path, headers)).status == 404
+        assert (await dispatch(app, 'GET', '/admin/api/status', headers)).status == 401
+        for name in ('dashboard.js', 'login.js', 'themes.css', 'dashboard.css'):
+            r = await dispatch(app, 'GET', '/admin/static/' + name, headers)
+            assert isinstance(r, web.FileResponse) and r._path == server.STATIC / name
+        for name in ('index.html', 'login.html', 'missing.js'):
+            assert (await dispatch(app, 'GET', '/admin/static/' + name, headers)).status == 404
+    asyncio.run(run())
+
+
+def test_frontend_uses_admin_paths_and_origin_has_no_path():
+    for name in ('index.html', 'login.html'):
+        html = (server.STATIC / name).read_text()
+        assert '/admin/static/' in html
+        assert all(path.startswith('/admin/static/') for path in re.findall(r'(?:src|href)="(/[^"]+)"', html))
+    for name in ('dashboard.js', 'login.js'):
+        js = (server.STATIC / name).read_text()
+        assert all(path.startswith('/admin/api/') for path in re.findall(r"fetch\('([^']+)'", js))
+        assert all(path == '/admin' for path in re.findall(r"location\.replace\('([^']+)'", js))
+    with pytest.raises(ValueError):
+        server.create_app((b'', ''), 'https://bm.example.invalid/admin')

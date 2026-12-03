@@ -20,7 +20,9 @@ from aiohttp import web
 LOG = logging.getLogger(__name__)
 STATIC = Path(__file__).with_name('static')
 UNITS = tuple(f'barcellometro@{name}.service' for name in ('main', 'worker1', 'worker2'))
-COOKIE = 'bm_dashboard_session'
+ADMIN_PATH = '/admin'
+COOKIE = 'bm_dashboard_admin_session'
+LEGACY_COOKIE = 'bm_dashboard_session'
 AUTH_PATH = Path.home() / '.config' / 'barcellometro-dashboard' / 'auth.json'
 ASSETS = {'index.html', 'login.html', 'dashboard.css', 'themes.css', 'dashboard.js', 'login.js'}
 
@@ -125,6 +127,10 @@ def serve_file(name):
     return web.FileResponse(STATIC / name)
 
 
+async def redirect_to_admin(request):
+    return web.HTTPFound(location=ADMIN_PATH)
+
+
 async def root(request):
     return serve_file('index.html' if session(request) else 'login.html')
 
@@ -164,7 +170,8 @@ async def login(request):
         state['sessions'][token] = now + 8 * 3600
         state['attempts'].clear()
         response = web.json_response({'ok': True})
-        response.set_cookie(COOKIE, token, httponly=True, samesite='Strict', secure=request.app[ORIGIN].scheme == 'https', path='/')
+        response.set_cookie(COOKIE, token, httponly=True, samesite='Strict', secure=request.app[ORIGIN].scheme == 'https', path=ADMIN_PATH)
+        response.del_cookie(LEGACY_COOKIE, path='/')
         return response
 
 
@@ -173,7 +180,8 @@ async def logout(request):
         raise web.HTTPUnauthorized()
     request.app[STATE]['sessions'].pop(session(request), None)
     response = web.json_response({'ok': True})
-    response.del_cookie(COOKIE, path='/')
+    response.del_cookie(COOKIE, path=ADMIN_PATH)
+    response.del_cookie(LEGACY_COOKIE, path='/')
     return response
 
 
@@ -205,7 +213,15 @@ def create_app(auth, origin='http://127.0.0.1:8765', probe=collect_status):
     app = web.Application(middlewares=[security], client_max_size=4096)
     app[ORIGIN], app[AUTH], app[PROBE] = parsed, auth, probe
     app[STATE] = {'sessions': {}, 'attempts': [], 'login_lock': asyncio.Lock(), 'probe_lock': asyncio.Lock(), 'last_probe': float('-inf'), 'status': {}}
-    app.add_routes([web.get('/', root), web.get('/static/{name}', asset), web.post('/api/login', login), web.post('/api/logout', logout), web.get('/api/status', status)])
+    app.add_routes([
+        web.get('/', redirect_to_admin),
+        web.get(ADMIN_PATH + '/', redirect_to_admin),
+        web.get(ADMIN_PATH, root),
+        web.get(ADMIN_PATH + '/static/{name}', asset),
+        web.post(ADMIN_PATH + '/api/login', login),
+        web.post(ADMIN_PATH + '/api/logout', logout),
+        web.get(ADMIN_PATH + '/api/status', status),
+    ])
     return app
 
 
