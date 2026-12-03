@@ -498,3 +498,16 @@ For disaster recovery, restore a verified custom-format dump to an empty,
 separately provisioned target with the dedicated owner, retaining the local
 active state/config from the matching FULL. Rehearse restore on an isolated
 cluster before changing production. Do not restore over a running database.
+
+## BM-0015: functional compatibility gate
+
+The existing PostgreSQL release gate now runs six additional synthetic functional
+scenarios (`tools/maintenance/bm_postgres_functional.py`) on the private smoke
+cluster. They cover message/QNA retrieval, both Discord mention syntaxes, AURA
+aggregates and missions, Barcello history, phrase counters, moderation filters,
+campaign configuration, and native voice cleanup/retention. The gate refuses any
+server identity other than the disposable smoke database and private Unix socket.
+The offline tests exercise five scenarios using the existing test-only SQLite
+executor; they do not establish PostgreSQL dialect compatibility. A successful
+real gate is required for deployment, and is not a substitute for functional
+checks against normal Discord traffic. No production migration is repeated.

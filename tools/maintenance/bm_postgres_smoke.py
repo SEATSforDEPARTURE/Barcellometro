@@ -28,6 +28,7 @@ from app.services.qna_sessions_repo import QnaSessionsRepo
 from app.services.greetings_backfill_service import GreetingsBackfillService
 from app.services.scheduled_publications import TABLES, claim, skip_expired, record_summary_sent
 from app.services.status import StatusService
+from tools.maintenance.bm_postgres_functional import run_functional_contracts
 
 DB_NAME = 'barcellometro_test_smoke'
 DB_USER = 'bm_test'
@@ -198,6 +199,7 @@ async def exercise(dsn):
             if TABLES[table][2]:
                 await record_summary_sent(repo,table,row['id'])
         print('PASS: all five scheduler families, skipped stale slots and atomic claims', flush=True)
+        await run_functional_contracts(repo)
         # Retain an identity high-water mark beyond the largest existing id.
         discarded = await repo.fetchone("INSERT INTO events(event_type) VALUES ('fixture-discarded') RETURNING id")
         await repo.execute('DELETE FROM events WHERE id=%s', (discarded['id'],))

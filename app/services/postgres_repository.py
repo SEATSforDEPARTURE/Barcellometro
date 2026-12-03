@@ -1,8 +1,8 @@
 """Native PostgreSQL application repository.
 
-Not wired to the Discord runtime. The live SQLite service remains unchanged.
+Native repository used by the activated PostgreSQL runtime.
 Statements are explicitly authored with Psycopg bind parameters; no runtime
-SQLite translation or automatic fallback. Runtime integration and real PostgreSQL tests are required before activation.
+SQLite translation or automatic fallback.
 """
 from __future__ import annotations
 
@@ -2872,7 +2872,7 @@ class PostgresRepository(PostgresDatabase):
     ) -> list[dict[str, Any]]:
         if not user_a_id:
             return []
-        mention_ids = re.findall(r"<@!%s(\d+)>", question)
+        mention_ids = re.findall(r"<@!?(\d+)>", question)
         user_b_id = next((uid for uid in mention_ids if uid != user_a_id), None)
         if not user_b_id:
             return []
