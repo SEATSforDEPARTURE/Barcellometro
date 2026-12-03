@@ -1208,3 +1208,46 @@ def test_old_manual_grace_does_not_ban_after_restart_but_due_unban_still_runs() 
         database.add_temp_ban.assert_not_awaited()
         assert database.log_moderation_action.await_args.kwargs['action_type'] == 'ungrace'
     asyncio.run(_run())
+
+
+
+def test_due_unban_reconciles_only_unknown_ban_and_does_not_repeat() -> None:
+    class FakeNotFound(Exception):
+        def __init__(self, code):
+            self.code = code
+
+    async def _run():
+        discord = sys.modules["discord"]
+        pending = [{"guild_id": "1", "user_id": "42"}]
+        guild = SimpleNamespace(id=1, unban=AsyncMock(side_effect=FakeNotFound(10026)))
+
+        async def clear(guild_id, user_id):
+            pending.clear()
+
+        database = SimpleNamespace(
+            list_due_temp_unbans=AsyncMock(side_effect=lambda now: list(pending)),
+            clear_user_ban_state=AsyncMock(side_effect=clear),
+        )
+        notifications = SimpleNamespace(log_action=AsyncMock())
+        service = InactiveMembersModerationService(database, SimpleNamespace(get_guild=lambda _: guild), member_flow_notifications=notifications)
+        service._run_due_manual_grace_tempbans = AsyncMock()
+        with patch.object(discord, "NotFound", FakeNotFound, create=True), patch.object(discord, "Object", lambda id: SimpleNamespace(id=id)):
+            await service._run_due_unbans()
+            await service._run_due_unbans()
+            guild.unban.assert_awaited_once()
+            database.clear_user_ban_state.assert_awaited_once_with("1", "42")
+            notifications.log_action.assert_not_awaited()
+            # Unrelated NotFound or generic failure must preserve the pending row.
+            pending.append({"guild_id": "1", "user_id": "43"})
+            for exc in (FakeNotFound(10004), RuntimeError("network")):
+                guild.unban.side_effect = exc
+                await service._run_due_unbans()
+                assert pending
+                database.clear_user_ban_state.assert_awaited_once()
+            # A real successful unban still clears the state and emits its audit.
+            guild.unban.side_effect = None
+            await service._run_due_unbans()
+            assert not pending
+            notifications.log_action.assert_awaited_once()
+
+    asyncio.run(_run())

@@ -247,7 +247,16 @@ class InactiveMembersModerationService:
                 continue
             user_id = int(row["user_id"])
             try:
-                await guild.unban(discord.Object(id=user_id), reason="Scadenza ban temporaneo inattività")
+                try:
+                    await guild.unban(discord.Object(id=user_id), reason="Scadenza ban temporaneo inattività")
+                except discord.NotFound as exc:
+                    if exc.code != 10026:
+                        raise
+                    # Discord already has no ban: reconcile stale local state,
+                    # without emitting a duplicate public moderation event.
+                    await self._database.clear_user_ban_state(str(guild.id), str(user_id))
+                    logger.info("inactive moderation: discord ban already missing; reconciled user=%s guild=%s", user_id, guild.id)
+                    continue
                 await self._database.clear_user_ban_state(str(guild.id), str(user_id))
                 if self._member_flow_notifications is not None:
                     await self._member_flow_notifications.log_action(guild_id=str(guild.id), user_id=str(user_id), moderator_id=None, action_type="unban", reason="Scadenza ban temporaneo inattività", metadata={"source": "inactive_members_moderation"})
