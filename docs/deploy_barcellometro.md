@@ -83,3 +83,15 @@ Il deploy non esegue `sudo -v`: usa `sudo -n -- /usr/bin/systemctl` per stop/sta
 - Le fasi già effettuate (stop/fetch/applicazione patch) e quelle di supervisione (lock/log/ripristino/riavvio) restano del processo iniziale; eventuali modifiche a queste parti diventano operative dall'esecuzione successiva, salvo bootstrap iniziale. Il meccanismo garantisce il runner/gate e la pubblicazione aggiornati nella stessa esecuzione, non la ripetizione retroattiva delle fasi già effettuate.
 - Su fallimento prima della pubblicazione resta il recupero del repository e delle sole istanze inizialmente attive; le interruzioni intercettate dal supervisore sono inoltrate al processo candidato prima di pulire la worktree. Rimangono i limiti relativi a SIGKILL, perdita di alimentazione e push con esito remoto ambiguo. Non eseguire patch non fidate: la pipeline candidata è codice eseguibile con gli stessi privilegi del deploy.
 - Per installare BM-0009 con il nuovo meccanismo già disponibile, usare un ultimo bootstrap temporaneo con `BM_PROJECT_DIR` e il nuovo `deploy.sh` dalla patch; il BAT non cambia. I deploy successivi non richiedono bootstrap per modifiche compatibili al runner o alla fase candidata. Gli aggiornamenti della supervisione o del protocollo devono invece essere valutati come sopra.
+
+### PostgreSQL preparation (BM-0012)
+
+While the live database is SQLite, the native PostgreSQL test gate is optional:
+`FOLLOW_LOGS=0 BM_POSTGRES_TEST_GATE=1 ./deploy.sh --start`. It uses the candidate
+code in a new private cluster, before publication, and tests pg_dump/pg_restore
+with synthetic data. When all instances eventually use PostgreSQL, this gate
+is mandatory and FULL includes a private custom-format dump. Mixed backends
+are rejected; no connection to Overlay Manager. PostgreSQL FULL reuse is 24h
+versus seven days for SQLite. `./deploy.sh --snapshot full` forces a new FULL
+without a deploy. See `docs/postgresql_migration.md` for the supported local DSN
+contract, backup limits and remaining migration/restore steps.

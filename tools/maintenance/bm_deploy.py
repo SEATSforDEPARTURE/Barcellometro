@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import datetime as dt
+from dataclasses import dataclass, field
 import fcntl
 import hashlib
 import math
@@ -22,6 +23,7 @@ import sys
 import tempfile
 import time
 import zipfile
+from urllib.parse import urlsplit, unquote
 
 PREFIX = "Barcellometro-2.0"
 UNITS = tuple(f"barcellometro@{x}.service" for x in ("main", "worker1", "worker2"))
@@ -65,7 +67,7 @@ def code_allowed(name):
     n = p.name.lower()
     if n == ".env.example" or (n.startswith("example.") and n.endswith(".env")):
         return True
-    if n == ".env" or n.startswith(".env.") or n.endswith((".env", ".pem", ".key", ".crt", ".p12", ".pfx", ".sqlite", ".sqlite3", ".db", ".wal", ".shm", *SIDECARS)):
+    if n == ".env" or n.startswith(".env.") or n.endswith((".env", ".pem", ".key", ".crt", ".p12", ".pfx", ".sqlite", ".sqlite3", ".db", ".wal", ".shm", ".dump", ".pgdump", ".pgpass", *SIDECARS)):
         return False
     if p.parts[0] == "settings" and n.endswith(".json") and not n.endswith(".example.json"):
         return False
@@ -277,13 +279,178 @@ def sqlite_backup(src, dst):
                 raise RuntimeError("Controllo SQLite fallito")
 
 
+# Production backup deliberately supports only the agreed local cluster and
+# dedicated database/role. No arbitrary libpq service/options or remote DSNs.
+PG_BIN = Path("/usr/lib/postgresql/14/bin")
+PG_ARCHIVE = "_restore/postgresql/barcellometro.dump"
+
+
+@dataclass(frozen=True)
+class PgTarget:
+    host: str
+    port: int
+    database: str
+    user: str
+    password: str = field(default="", repr=False)
+
+
+def pg_config_values(path):
+    if path.is_symlink():
+        raise ValueError(f"Configurazione symlink non supportata: {path.name}")
+    if not path.exists():
+        return {}
+    values = {}
+    for line in path.read_text().splitlines():
+        match = re.match(r"^\s*(?:export\s+)?(BM_DB_BACKEND|BM_POSTGRES_DSN)\s*=\s*(.*)$", line)
+        if not match:
+            continue
+        key, raw = match.groups()
+        try:
+            tokens = shlex.split(raw, comments=True)
+        except ValueError:
+            raise ValueError(f"{key} non interpretabile in {path.name}") from None
+        if not tokens and key == "BM_POSTGRES_DSN":
+            tokens = [""]  # an inactive optional DSN is allowed in SQLite mode
+        if len(tokens) != 1 or key in values or any(c in tokens[0] for c in ("$", "\n", "\r", "\x00")):
+            raise ValueError(f"{key} non interpretabile in {path.name}")
+        values[key] = tokens[0]
+    return values
+
+
+def production_pg_target(dsn):
+    try:
+        if any(ord(c) < 33 or ord(c) == 127 for c in dsn):
+            raise ValueError
+        parsed = urlsplit(dsn)
+        raw_password = parsed.password or ""
+        if not re.fullmatch(r"(?:[A-Za-z0-9._~-]|%[0-9A-Fa-f]{2})+", raw_password):
+            raise ValueError
+        password = unquote(raw_password, errors="strict")
+        if (parsed.scheme not in {"postgresql", "postgres"} or parsed.hostname != "127.0.0.1"
+                or parsed.port != 5432 or parsed.path != "/barcellometro"
+                or parsed.username != "barcellometro_app" or parsed.query or parsed.fragment
+                or not password or any(ord(c) < 32 or ord(c) == 127 for c in password)):
+            raise ValueError
+    except (ValueError, UnicodeError, TypeError):
+        raise ValueError("BM_POSTGRES_DSN: richiesto URI locale 127.0.0.1:5432/barcellometro con ruolo barcellometro_app e password percent-encoded; nessuna opzione") from None
+    return PgTarget("127.0.0.1", 5432, "barcellometro", "barcellometro_app", password)
+
+
+def postgres_backup_target(root):
+    default = pg_config_values(root / ".env")
+    configs = [dict(default, **pg_config_values(root / f"{name}.env"))
+               for name in ("main", "worker1", "worker2")]
+    # The systemd instance files override .env. Do not silently use the deploy
+    # shell's credentials, nor accept three diverging database destinations.
+    for config in configs:
+        for key in ("BM_DB_BACKEND", "BM_POSTGRES_DSN"):
+            if key in os.environ and os.environ[key] != config.get(key, "sqlite" if key == "BM_DB_BACKEND" else ""):
+                raise ValueError(f"{key}: ambiente deploy diverso dai file delle istanze")
+    modes = {c.get("BM_DB_BACKEND", "sqlite").strip().lower() for c in configs}
+    if modes == {"sqlite"}:
+        return None
+    if modes != {"postgresql"}:
+        raise ValueError("Backend database misti o sconosciuti: backup bloccato")
+    targets = [production_pg_target(c.get("BM_POSTGRES_DSN", "")) for c in configs]
+    if any(t != targets[0] for t in targets[1:]):
+        raise ValueError("Connessioni PostgreSQL diverse tra le istanze: backup bloccato")
+    return targets[0]
+
+
+@contextlib.contextmanager
+def pg_tool_environment(target, directory):
+    # libpq inherits many PG* variables (including service files). Supply a
+    # minimal connection configuration; credentials never appear in argv/logs.
+    with tempfile.TemporaryDirectory(prefix=".pg-auth-", dir=directory) as tmp:
+        password_file = Path(tmp) / "pgpass"
+        escape = lambda value: str(value).replace("\\", "\\\\").replace(":", "\\:")
+        with password_file.open("x", encoding="utf-8") as f:
+            password_file.chmod(0o600)
+            if target.password:
+                f.write(":".join(escape(v) for v in (target.host, target.port, target.database, target.user, target.password)) + "\n")
+        env = {"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"}
+        env.update(HOME=tmp, PGHOST=target.host, PGPORT=str(target.port),
+                   PGDATABASE=target.database, PGUSER=target.user, PGPASSFILE=str(password_file),
+                   PGCONNECT_TIMEOUT="10", PGSSLMODE="disable", PGAPPNAME="barcellometro-backup")
+        yield env
+
+
+def pg_tool(bin_dir, command, args, env, timeout):
+    binary = bin_dir / command
+    if not binary.is_file() or not os.access(binary, os.X_OK):
+        raise RuntimeError(f"Utility PostgreSQL mancante: {command}")
+    try:
+        result = subprocess.run([str(binary), *map(str, args)], env=env, stdin=subprocess.DEVNULL,
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                                timeout=timeout, check=False)
+    except (OSError, subprocess.TimeoutExpired):
+        raise RuntimeError(f"{command}: esecuzione non riuscita") from None
+    if result.returncode:
+        # Raw diagnostic output can contain credentials or private row data.
+        raise RuntimeError(f"{command}: exit {result.returncode} (diagnostica privata omessa)")
+    return result.stdout
+
+
+def file_sha256(path):
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024**2), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def postgres_dump(target, destination, *, bin_dir=PG_BIN):
+    """Consistent custom-format dump; retain no partial file on failure."""
+    with pg_tool_environment(target, destination.parent) as env:
+        size = pg_tool(bin_dir, "psql", ["-X", "--no-password", "-At", "-v", "ON_ERROR_STOP=1", "-c",
+             "SELECT current_database() || '|' || current_user || '|' || pg_database_size(current_database())"], env, 30).strip().split("|")
+        if len(size) != 3 or size[:2] != [target.database, target.user] or not size[2].isdigit():
+            raise RuntimeError("Identità database PostgreSQL non verificata")
+        disk_guard(destination.parent, 2 * int(size[2]) + 128*1024**2)
+        fd = os.open(destination, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+        os.close(fd)
+        try:
+            pg_tool(bin_dir, "pg_dump", ["--no-password", "--format=custom", "--file", destination], env, 1800)
+            if destination.stat().st_size == 0:
+                raise RuntimeError("Dump PostgreSQL vuoto")
+            toc = pg_tool(bin_dir, "pg_restore", ["--list", destination], env, 60)
+            if "TABLE DATA" not in toc:
+                raise RuntimeError("Archivio PostgreSQL privo di dati tabellari")
+            return {"database": target.database, "format": "pg_dump_custom", "archive": PG_ARCHIVE,
+                    "bytes": destination.stat().st_size, "sha256": file_sha256(destination)}
+        except BaseException:
+            destination.unlink(missing_ok=True)
+            raise
+
+
+def reusable_full(final, target):
+    if not final.is_file() or final.is_symlink():
+        return False
+    max_age = 86400 if target else 7 * 86400
+    if not 0 <= time.time() - final.stat().st_mtime < max_age:
+        return False
+    try:
+        with zipfile.ZipFile(final) as z:
+            manifest = json.loads(z.read("_restore/manifest.json"))
+            if target is None:
+                return manifest.get("database_backend", "sqlite") == "sqlite"
+            pg = manifest.get("postgresql", {})
+            return (manifest.get("database_backend") == "postgresql" and pg.get("database") == target.database
+                    and pg.get("format") == "pg_dump_custom" and pg.get("archive") == PG_ARCHIVE
+                    and z.getinfo(PG_ARCHIVE).file_size == pg.get("bytes") > 0
+                    and bool(re.fullmatch(r"[0-9a-f]{64}", pg.get("sha256", ""))))
+    except (OSError, ValueError, TypeError, KeyError, AttributeError, zipfile.BadZipFile):
+        return False
+
+
 def full_snapshot(root, branch, force=False):
     folder = root / "BM_snapshots"
     final = folder / f"{PREFIX}-{branch_name(branch)}-full.zip"
-    if not force and final.exists() and time.time() - final.stat().st_mtime < 7 * 86400:
+    target = postgres_backup_target(root)
+    if not force and reusable_full(final, target):
         say(f"✅ Snapshot FULL già recente: {final}")
         return final
-    dbs = db_paths(root)
+    dbs = set() if target else db_paths(root)
     files = []
     for dirpath, dirs, names in os.walk(root):
         here = Path(dirpath)
@@ -312,9 +479,11 @@ def full_snapshot(root, branch, force=False):
     if any(p.name.endswith(SIDECARS) for p in files):
         raise ValueError("Sidecar database non riconosciuto: verifica manuale richiesta")
     disk_guard(folder, sum(p.stat().st_size for p in files) + sum(p.stat().st_size for p in dbs) + 128*1024**2)
-    tmp = folder / ("." + final.name + ".tmp")
+    fd, filename = tempfile.mkstemp(prefix=".full-", suffix=".tmp", dir=folder)
+    os.close(fd)
+    tmp = Path(filename)
     try:
-        with tempfile.TemporaryDirectory(prefix=".sqlite-", dir=folder) as temp:
+        with tempfile.TemporaryDirectory(prefix=".full-", dir=folder) as temp:
             with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED, compresslevel=3, allowZip64=True) as z:
                 tmp.chmod(0o600)
                 for i, p in enumerate(sorted(set(files) | dbs)):
@@ -326,6 +495,13 @@ def full_snapshot(root, branch, force=False):
                         copy.unlink()
                     else:
                         z.write(p, rel)
+                pg_manifest = None
+                if target:
+                    say("📦 Backup PostgreSQL: barcellometro (custom format)")
+                    dump = Path(temp) / "barcellometro.dump"
+                    pg_manifest = postgres_dump(target, dump)
+                    z.write(dump, PG_ARCHIVE, compress_type=zipfile.ZIP_STORED)
+                    dump.unlink()
                 for unit in ("barcellometro@.service", LEGACY_UNIT):
                     unit_path = Path("/etc/systemd/system") / unit
                     if unit_path.is_file():
@@ -335,7 +511,8 @@ def full_snapshot(root, branch, force=False):
                     z.writestr("_restore/pip-freeze.txt", freeze)
                 z.writestr("_restore/manifest.json", json.dumps({"commit": git(root, "rev-parse", "HEAD").strip(),
                     "branch": branch, "created": dt.datetime.now(dt.timezone.utc).isoformat(),
-                    "databases": sorted(str(p.relative_to(root)) for p in dbs), "excluded_dirs": sorted(EXCLUDED)}, indent=2))
+                    "databases": sorted(str(p.relative_to(root)) for p in dbs), "excluded_dirs": sorted(EXCLUDED),
+                    "database_backend": "postgresql" if target else "sqlite", "postgresql": pg_manifest}, indent=2))
         verify_zip(tmp)
         tmp.replace(final)
     finally:
@@ -731,6 +908,23 @@ def archive_patch(root, patch, *, published):
     return destination
 
 
+def run_postgres_gate(root, candidate, temporary):
+    # Validate instance agreement even when the explicit test gate is enabled.
+    target = postgres_backup_target(root)
+    flag = os.environ.get("BM_POSTGRES_TEST_GATE", "0")
+    if flag not in {"0", "1"}:
+        raise ValueError("BM_POSTGRES_TEST_GATE deve essere 0 o 1")
+    if flag == "1" or target is not None:
+        section("🧪 POSTGRESQL INTEGRATION / BACKUP RESTORE")
+        pg_started = time.monotonic()
+        # No production env files, DSNs or credentials in the candidate process.
+        with tempfile.TemporaryDirectory(prefix="pg-gate-", dir=temporary) as home:
+            env = {"PATH": f"{root / '.venv/bin'}:/usr/bin:/bin", "HOME": home,
+                   "LANG": "C.UTF-8", "PYTHONNOUSERSITE": "1", "PYTHONDONTWRITEBYTECODE": "1"}
+            run([root / ".venv/bin/python", "-m", "tools.maintenance.bm_postgres_smoke"], candidate, env=env)
+        timing("postgresql-integration-complete", pg_started)
+
+
 def complete_candidate(root, branch, candidate, temporary, patch, old, remote, checkpoint):
     """Protocol v1 continuation: only candidate testing/publication, never reacquire lock."""
     section("🧹 PREPARAZIONE MEMORIA TEST")
@@ -739,6 +933,7 @@ def complete_candidate(root, branch, candidate, temporary, patch, old, remote, c
         raise RuntimeError("Un servizio Barcellometro è ripartito prima dei test")
     tested_tree = git(candidate, "write-tree").strip()
     test_candidate(root, candidate, temporary)
+    run_postgres_gate(root, candidate, temporary)
     git(candidate, "diff", "--quiet")
     if git(candidate, "write-tree").strip() != tested_tree:
         raise RuntimeError("Indice candidato cambiato durante i test")

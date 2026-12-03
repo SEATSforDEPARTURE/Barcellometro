@@ -257,3 +257,85 @@ The ordinary deploy pytest remains offline; no test in it opens a PostgreSQL
 connection or starts a cluster. The next stages must implement full integration
 coverage, versioned schema lifecycle, backups/restore, source-data auditing,
 verified COPY migration and a coordinated cutover for all three instances.
+
+## BM-0012 — Backup FULL and real PostgreSQL release gate
+
+The live SQLite gate is unchanged. No production PostgreSQL database is
+created and no credentials are required for this stage. PostgreSQL 14 smoke
+from BM-0011b passed on the VPS; the extended smoke now also creates a custom
+format dump and restores it into a second empty database in the same private
+cluster. It compares all 67 tables (including every synthetic row, duplicates
+and nullable keys), column types/defaults, constraint and index definitions,
+and the last_value/is_called state of all 11 identity sequences. The test
+includes an identity high-water mark beyond the highest surviving id. The
+private cluster is removed only after confirmed shutdown.
+
+To validate the candidate BEFORE merge/push, after uploading the ZIP:
+
+```bash
+cd ~/Barcellometro2
+FOLLOW_LOGS=0 BM_POSTGRES_TEST_GATE=1 ./deploy.sh --start
+```
+
+The flag is optional while all three instances use SQLite; once PostgreSQL
+is configured, this gate is mandatory even with the flag unset or 0. The
+candidate subprocess receives a minimal environment, private HOME and no
+production tokens or DSN. The regular pytest batches remain network-isolated.
+The real gate is outside pytest and runs before the candidate is published.
+A failure blocks publication and invokes the usual rollback/failed-patch
+archive. No automatic dependency installation. PostgreSQL utilities and the
+Psycopg dependencies must be available (already installed on the VPS).
+The extended smoke requires 1536 MiB available RAM and 5 GiB free disk in
+/tmp (including the normal deploy disk reserve).
+
+It can also be rerun independently:
+
+```bash
+.venv/bin/python -m tools.maintenance.bm_postgres_smoke
+```
+
+### FULL snapshot once PostgreSQL is activated in a future release
+
+All instance files must agree on BM_DB_BACKEND and the local DSN. The systemd
+instance file overrides .env, as in the existing configuration. The deploy
+accepts only a canonical URI of the form
+`postgresql://barcellometro_app:PERCENT_ENCODED_PASSWORD@127.0.0.1:5432/barcellometro`.
+No alternate host, database, role, libpq service or query options; the password
+must be URI-encoded and local TCP authentication must work without TLS. This
+is a deliberately narrow backup contract for the planned VPS cutover, not a
+configuration instruction for the current release. Conflicting deploy-shell
+settings or instance destinations fail closed. The actual systemd environment
+will need to be verified during cutover. No global cluster changes.
+
+The existing FULL ZIP includes `_restore/postgresql/barcellometro.dump`
+(custom pg_dump format) and `_restore/manifest.json` identifies the backend,
+archive path, size and SHA-256. The dump is logically consistent, checks the
+connected database and role before proceeding, uses a private temporary
+pgpass, never passes passwords on the command line, and verifies the archive
+TOC. Raw PostgreSQL utility error output is suppressed in the deploy log.
+The complete ZIP is CRC-checked before atomically replacing the previous
+FULL. A failed dump/ZIP leaves the previous FULL intact. The optional old
+SQLite source remains included if it is still in the project; the active
+PostgreSQL backup never depends on it. No PostgreSQL dump or pgpass is allowed
+in CODE or patch ZIPs. FULL is private; never send it in chat or commit it.
+
+SQLite FULL reuse remains seven days. PostgreSQL FULL reuse is at most 24
+hours and requires matching backend and manifest/archive metadata; the
+existing SQLite FULL will never be mistaken for a PostgreSQL backup.
+The cache check is not a full CRC/digest re-read on every deployment.
+A forced FULL works without restarting the services:
+
+```bash
+./deploy.sh --snapshot full
+```
+
+This produces one current FULL, not a retained daily history. An automatic
+backup timer, separate retention/off-host backup and production restore
+procedure are still to be configured during cutover. Before schema changes
+or cutover, take a fresh independent backup and retain it outside the rotating
+FULL path. Never restore over a running production DB; restore first into a
+new, isolated database with `pg_restore --single-transaction --exit-on-error
+--no-owner --no-acl`, verify it, then use an explicit coordinated recovery
+procedure. The synthetic roundtrip does not certify recoverability of actual
+production data. Actual source quality audit, version/migration receipt,
+verified COPY transfer and the activation gate are still required.

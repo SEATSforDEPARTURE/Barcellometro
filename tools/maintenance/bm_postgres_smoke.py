@@ -21,7 +21,8 @@ from datetime import datetime, timedelta, timezone
 
 from app.core.database_config import DatabaseConfig
 from app.services.database_runtime import create_repository, is_integrity_error, verify_postgres_schema
-from app.services.postgres_schema_v1 import initialize_empty_schema
+from app.services.postgres_schema_v1 import initialize_empty_schema, TABLE_NAMES, IDENTITY_TABLES
+from tools.maintenance import bm_deploy as backup
 from app.services.qna_sessions_repo import QnaSessionsRepo
 from app.services.greetings_backfill_service import GreetingsBackfillService
 from app.services.scheduled_publications import TABLES, claim, skip_expired, record_summary_sent
@@ -51,11 +52,11 @@ def cluster_options(socket_dir):
 def preflight(bin_dir):
     if os.geteuid() == 0:
         raise RuntimeError('Run without sudo, as the normal project user')
-    for binary in ('initdb', 'pg_ctl', 'createdb'):
+    for binary in ('initdb', 'pg_ctl', 'createdb', 'pg_dump', 'pg_restore', 'psql'):
         if not (bin_dir / binary).is_file() or not os.access(bin_dir / binary, os.X_OK):
             raise RuntimeError(f'Missing executable: {bin_dir / binary}')
-    if shutil.disk_usage('/tmp').free < 1024**3:
-        raise RuntimeError('At least 1 GiB free disk space is required for the isolated smoke test')
+    if shutil.disk_usage('/tmp').free < 5 * 1024**3:
+        raise RuntimeError('At least 5 GiB free disk space is required for the isolated smoke/restore test (including reserve)')
     with open('/proc/meminfo') as f:
         available = next(int(line.split()[1]) for line in f if line.startswith('MemAvailable:'))
     if available < 1536 * 1024:
@@ -196,7 +197,79 @@ async def exercise(dsn):
             if TABLES[table][2]:
                 await record_summary_sent(repo,table,row['id'])
         print('PASS: all five scheduler families, skipped stale slots and atomic claims', flush=True)
-    print('POSTGRESQL SMOKE: ALL CHECKS PASSED (synthetic isolated database)', flush=True)
+        # Retain an identity high-water mark beyond the largest existing id.
+        discarded = await repo.fetchone("INSERT INTO events(event_type) VALUES ('fixture-discarded') RETURNING id")
+        await repo.execute('DELETE FROM events WHERE id=%s', (discarded['id'],))
+        # Two legacy NULL-key records must survive dump/restore unchanged.
+        for points in (1, 2):
+            await repo.execute("""INSERT INTO aura_results (guild_id,user_id,channel_id,period_start,period_end,
+                karma_percent,trend_delta,points_total,metrics_json,computed_at)
+                VALUES ('1','3',NULL,%s,%s,0,0,%s,'{}',%s)""", (old,ts,points,ts))
+
+
+def synthetic_state(conn):
+    """Complete row/constraint/index/identity comparison for small fixtures."""
+    from psycopg import sql
+    state = {}
+    with conn.cursor() as cur:
+        cur.execute("SELECT tablename FROM pg_catalog.pg_tables WHERE schemaname='public' ORDER BY tablename")
+        require({r[0] for r in cur.fetchall()} == set(TABLE_NAMES), 'restore table inventory')
+        for table in TABLE_NAMES:
+            cur.execute(sql.SQL('SELECT row_to_json(t)::text COLLATE "C" AS payload FROM public.{} t ORDER BY payload').format(sql.Identifier(table)))
+            state[table] = cur.fetchall()
+        for table in IDENTITY_TABLES:
+            cur.execute('SELECT pg_get_serial_sequence(%s, %s)', ('public.'+table,'id'))
+            sequence = cur.fetchone()[0]
+            require(sequence is not None and sequence.startswith('public.'), 'identity sequence')
+            cur.execute(sql.SQL('SELECT last_value, is_called FROM {}').format(sql.Identifier(*sequence.split('.'))))
+            state['sequence:'+table] = cur.fetchone()
+        cur.execute("""SELECT c.relname, a.attname, pg_catalog.format_type(a.atttypid,a.atttypmod),
+                    a.attnotnull, a.attidentity, pg_get_expr(d.adbin,d.adrelid)
+                    FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+                    JOIN pg_attribute a ON a.attrelid=c.oid
+                    LEFT JOIN pg_attrdef d ON d.adrelid=c.oid AND d.adnum=a.attnum
+                    WHERE n.nspname='public' AND c.relkind='r' AND a.attnum>0 AND NOT a.attisdropped
+                    ORDER BY c.relname,a.attnum""")
+        state['columns'] = cur.fetchall()
+        cur.execute("""SELECT c.relname, k.conname, pg_get_constraintdef(k.oid)
+                       FROM pg_constraint k JOIN pg_class c ON c.oid=k.conrelid
+                       JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public'
+                       ORDER BY c.relname,k.conname""")
+        state['constraints'] = cur.fetchall()
+        cur.execute("SELECT tablename,indexname,indexdef FROM pg_indexes WHERE schemaname='public' ORDER BY tablename,indexname")
+        state['indexes'] = cur.fetchall()
+    return state
+
+
+def backup_roundtrip(dsn, bin_dir):
+    """Only called on the socket of the private, disposable smoke cluster."""
+    from psycopg import connect
+    from psycopg.conninfo import conninfo_to_dict, make_conninfo
+    cfg = conninfo_to_dict(dsn)
+    socket = Path(cfg.get('host',''))
+    require(socket.parent.parent == Path('/tmp') and socket.parent.name.startswith('bm-pg-')
+            and socket.name=='socket' and socket.is_dir() and cfg.get('dbname')==DB_NAME
+            and cfg.get('user')==DB_USER and cfg.get('port')==str(PORT), 'private restore endpoint')
+    source = backup.PgTarget(str(socket), PORT, DB_NAME, DB_USER)
+    restored = backup.PgTarget(str(socket), PORT, 'barcellometro_test_restore', DB_USER)
+    with tempfile.TemporaryDirectory(prefix='roundtrip-', dir=socket.parent) as tmp:
+        directory = Path(tmp)
+        dump = directory / 'fixture.dump'
+        manifest = backup.postgres_dump(source, dump, bin_dir=bin_dir)
+        require(manifest['sha256']==backup.file_sha256(dump), 'archive checksum')
+        admin = backup.PgTarget(str(socket), PORT, 'postgres', DB_USER)
+        with backup.pg_tool_environment(admin, directory) as env:
+            backup.pg_tool(bin_dir,'createdb',['--no-password','--maintenance-db=postgres',restored.database],env,30)
+        with backup.pg_tool_environment(restored, directory) as env:
+            backup.pg_tool(bin_dir,'pg_restore',['--no-password','--dbname',restored.database,
+                '--single-transaction','--exit-on-error','--no-owner','--no-acl',dump],env,120)
+        with connect(dsn, connect_timeout=10, options='-c timezone=UTC -c statement_timeout=30000') as left:
+            with connect(make_conninfo(dsn,dbname=restored.database),connect_timeout=10,
+                         options='-c timezone=UTC -c statement_timeout=30000') as right:
+                before, after = synthetic_state(left), synthetic_state(right)
+                for name in before:
+                    require(before[name]==after[name], f'restore mismatch: {name}')
+        print('PASS: pg_dump / pg_restore, all 67 tables, data, constraints, indexes and 11 identity states', flush=True)
 
 
 def main():
@@ -219,7 +292,9 @@ def main():
     signal.signal(signal.SIGTERM, interrupted)
     signal.signal(signal.SIGHUP, interrupted)
     with private_cluster(args.bin_dir) as dsn:
-        asyncio.run(exercise(dsn))
+        asyncio.run(asyncio.wait_for(exercise(dsn), timeout=180))
+        backup_roundtrip(dsn, args.bin_dir)
+    print('POSTGRESQL SMOKE: ALL CHECKS PASSED (synthetic isolated database)', flush=True)
 
 
 if __name__ == '__main__':
