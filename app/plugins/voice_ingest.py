@@ -14,8 +14,8 @@ from typing import Any, Awaitable, Callable, Optional
 from uuid import uuid4
 
 import discord
-import aiosqlite
 
+from app.services.database_runtime import is_integrity_error, is_postgres
 from app.core.service_registry import ServiceRegistry
 from app.services.ingest import EventEnvelope, IngestService
 
@@ -350,7 +350,9 @@ def setup(registry: ServiceRegistry) -> None:
                 started_ts=_now_iso(),
                 meta={"source": "voice_ingest"},
             )
-        except aiosqlite.IntegrityError:
+        except Exception as exc:
+            if not is_integrity_error(exc):
+                raise
             existing_session = await database.get_active_voice_session(str(guild_id), str(voice_channel_id))
             if existing_session is not None:
                 active_session_id = existing_session["voice_session_id"]
@@ -958,18 +960,24 @@ def setup(registry: ServiceRegistry) -> None:
         nonlocal worker_task
         nonlocal controller_registered
         nonlocal enforcer_task
-        before = await database.fetchone(
-            "SELECT COUNT(*) AS c FROM voice_sessions WHERE ended_ts IS NULL",
-            (),
-        )
+        if is_postgres(database):
+            before = {"c": await database.count_open_voice_sessions()}
+        else:
+            before = await database.fetchone(
+                "SELECT COUNT(*) AS c FROM voice_sessions WHERE ended_ts IS NULL",
+                (),
+            )
         closed_count = await database.close_open_voice_sessions(
             ended_ts=_now_iso(),
             source=None,
         )
-        after = await database.fetchone(
-            "SELECT COUNT(*) AS c FROM voice_sessions WHERE ended_ts IS NULL",
-            (),
-        )
+        if is_postgres(database):
+            after = {"c": await database.count_open_voice_sessions()}
+        else:
+            after = await database.fetchone(
+                "SELECT COUNT(*) AS c FROM voice_sessions WHERE ended_ts IS NULL",
+                (),
+            )
         logger.warning(
             "Voice sessions cleanup on startup: before=%s closed=%s after=%s",
             (before["c"] if before else None),

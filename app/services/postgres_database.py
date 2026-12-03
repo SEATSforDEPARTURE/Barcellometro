@@ -60,7 +60,7 @@ def _build_pool(config: DatabaseConfig) -> Any:
             "row_factory": dict_row,
             "connect_timeout": config.connect_timeout,
             "application_name": config.application_name,
-            "options": f"-c timezone=UTC -c statement_timeout={config.statement_timeout_ms} -c lock_timeout={config.lock_timeout_ms}",
+            "options": f"-c timezone=UTC -c search_path=public,pg_catalog -c statement_timeout={config.statement_timeout_ms} -c lock_timeout={config.lock_timeout_ms}",
         },
     )
 

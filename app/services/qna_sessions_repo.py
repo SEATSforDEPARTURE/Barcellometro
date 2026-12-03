@@ -2,10 +2,10 @@ from __future__ import annotations
 
 import json
 import logging
-import sqlite3
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
+from app.services.database_runtime import is_database_contention, is_postgres
 from app.services.database import DatabaseService
 from app.services.qna_session_store import QnaSession, SessionScope
 
@@ -35,7 +35,10 @@ class QnaSessionsRepo:
 
     async def delete_expired_sessions(self) -> None:
         now_iso = self._now().isoformat()
-        await self._database.execute("DELETE FROM qna_followup_sessions WHERE expires_at <= ?", (now_iso,))
+        if is_postgres(self._database):
+            await self._database.delete_expired_qna_followups(now_iso)
+        else:
+            await self._database.execute("DELETE FROM qna_followup_sessions WHERE expires_at <= ?", (now_iso,))
 
     async def save_session(
         self,
@@ -56,49 +59,60 @@ class QnaSessionsRepo:
             created = created.replace(tzinfo=timezone.utc)
         expires_at = now + self._ttl
         history_json = json.dumps(history, ensure_ascii=False)
-        await self._database.execute(
-            """
-            INSERT INTO qna_followup_sessions (
-                anchor_message_id, guild_id, channel_id, user_id, scope, history_json, model_name, created_at, updated_at, expires_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            ON CONFLICT(anchor_message_id) DO UPDATE SET
-                guild_id = excluded.guild_id,
-                channel_id = excluded.channel_id,
-                user_id = excluded.user_id,
-                scope = excluded.scope,
-                history_json = excluded.history_json,
-                model_name = excluded.model_name,
-                updated_at = excluded.updated_at,
-                expires_at = excluded.expires_at
-            """,
-            (
-                str(anchor_message_id),
-                str(guild_id),
-                str(channel_id),
-                str(user_id) if user_id is not None else None,
-                scope,
-                history_json,
-                model_name,
-                created.isoformat(),
-                now.isoformat(),
-                expires_at.isoformat(),
-            ),
-        )
+        if is_postgres(self._database):
+            await self._database.upsert_qna_followup(
+                anchor_message_id=str(anchor_message_id), guild_id=str(guild_id),
+                channel_id=str(channel_id), user_id=str(user_id) if user_id is not None else None,
+                scope=scope, history_json=history_json, model_name=model_name,
+                created_at=created.isoformat(), updated_at=now.isoformat(), expires_at=expires_at.isoformat(),
+            )
+        else:
+            await self._database.execute(
+                """
+                INSERT INTO qna_followup_sessions (
+                    anchor_message_id, guild_id, channel_id, user_id, scope, history_json, model_name, created_at, updated_at, expires_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(anchor_message_id) DO UPDATE SET
+                    guild_id = excluded.guild_id,
+                    channel_id = excluded.channel_id,
+                    user_id = excluded.user_id,
+                    scope = excluded.scope,
+                    history_json = excluded.history_json,
+                    model_name = excluded.model_name,
+                    updated_at = excluded.updated_at,
+                    expires_at = excluded.expires_at
+                """,
+                (
+                    str(anchor_message_id),
+                    str(guild_id),
+                    str(channel_id),
+                    str(user_id) if user_id is not None else None,
+                    scope,
+                    history_json,
+                    model_name,
+                    created.isoformat(),
+                    now.isoformat(),
+                    expires_at.isoformat(),
+                ),
+            )
 
     async def get_session(self, anchor_message_id: int) -> PersistedQnaSession | None:
         await self.delete_expired_sessions()
         now_iso = self._now().isoformat()
         try:
-            row = await self._database.fetchone(
-                """
-            SELECT anchor_message_id, guild_id, channel_id, user_id, scope, history_json, model_name, created_at, updated_at
-            FROM qna_followup_sessions
-            WHERE anchor_message_id = ? AND expires_at > ?
-            """,
-                (str(anchor_message_id), now_iso),
-            )
-        except sqlite3.OperationalError as exc:
-            if "database is locked" not in str(exc).lower():
+            if is_postgres(self._database):
+                row = await self._database.fetch_qna_followup(str(anchor_message_id), now_iso)
+            else:
+                row = await self._database.fetchone(
+                    """
+                SELECT anchor_message_id, guild_id, channel_id, user_id, scope, history_json, model_name, created_at, updated_at
+                FROM qna_followup_sessions
+                WHERE anchor_message_id = ? AND expires_at > ?
+                """,
+                    (str(anchor_message_id), now_iso),
+                )
+        except Exception as exc:
+            if not is_database_contention(exc):
                 raise
             logger.warning("qna_followup_get_session_locked anchor=%s", anchor_message_id)
             return None

@@ -12,7 +12,7 @@ from app.core.service_registry import ServiceRegistry
 from app.services.ai import AiService
 from app.services.backfill import BackfillService
 from app.services.community_insights import CommunityInsightsService
-from app.services.database import DatabaseService
+from app.services.database_runtime import create_live_repository
 from app.services.ingest import IngestService
 from app.services.permissions import CommandGuardService
 from app.services.retention import RetentionService
@@ -90,7 +90,7 @@ def create_bot(config: AppConfig) -> tuple[commands.Bot, ServiceRegistry]:
     bot = commands.Bot(command_prefix="!", intents=intents)
     registry = ServiceRegistry()
 
-    database_service = DatabaseService(config.db_path)
+    database_service = create_live_repository(config.database, sqlite_path=config.db_path)
     ingest_service = IngestService(database_service)
     stt_local_service = FasterWhisperSttService(database_service)
     status_service = None

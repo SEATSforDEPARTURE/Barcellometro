@@ -8,6 +8,7 @@ from uuid import uuid4
 
 import discord
 
+from app.services.database_runtime import is_postgres
 from app.core.service_registry import ServiceRegistry
 from app.services.backfill import BackfillResult
 from app.services.greetings_copy_service import normalize_reason
@@ -345,7 +346,10 @@ def setup(registry: ServiceRegistry) -> None:
             return
         voice_meta: Optional[dict] = None
         message_channel_id = str(message.channel.id)
-        settings_rows = await database.fetchall("SELECT key, value FROM settings WHERE key LIKE 'voice_ingest.%'")
+        if is_postgres(database):
+            settings_rows = await database.list_settings_by_prefix("voice_ingest.")
+        else:
+            settings_rows = await database.fetchall("SELECT key, value FROM settings WHERE key LIKE 'voice_ingest.%'")
         voice_configs: dict[str, dict[str, str]] = {}
         legacy_settings: dict[str, str] = {}
         for row in settings_rows:

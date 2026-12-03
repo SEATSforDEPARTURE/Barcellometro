@@ -8,7 +8,6 @@ import hashlib
 import os
 import random
 import re
-import sqlite3
 import unicodedata
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
@@ -16,6 +15,7 @@ from typing import Any, Literal
 
 import discord
 
+from app.services.database_runtime import is_database_contention, is_postgres
 from app.core.config_paths import (
     BARCELLO_TRIGGER_EXAMPLE_JSON,
     BARCELLO_TRIGGER_JSON,
@@ -187,8 +187,8 @@ class TriggerEngineService:
     async def _startup_cleanup_qna_sessions(self) -> None:
         try:
             await self._qna_sessions_repo.delete_expired_sessions()
-        except sqlite3.OperationalError as exc:
-            if "database is locked" not in str(exc).lower():
+        except Exception as exc:
+            if not is_database_contention(exc):
                 raise
             logger.warning("qna_followup_startup_cleanup_skipped reason=database_locked")
 
@@ -863,7 +863,25 @@ class TriggerEngineService:
         window_end = datetime.now(timezone.utc)
         window_start = window_end - timedelta(minutes=window_minutes_effective)
         previous_window_start = window_start - timedelta(minutes=window_minutes_effective)
-        count_row = await self._database.fetchone(
+        if is_postgres(self._database):
+            message_count_current_window = await self._database.count_nonbot_channel_messages(channel_id, window_start.isoformat(), window_end.isoformat())
+            message_count_previous_window = await self._database.count_nonbot_channel_messages(channel_id, previous_window_start.isoformat(), window_start.isoformat())
+        else:
+            count_row = await self._database.fetchone(
+                    """
+                    SELECT COUNT(*) AS count
+                    FROM messages AS m
+                    LEFT JOIN users AS u ON u.user_id = m.author_id
+                    WHERE m.channel_id = ?
+                      AND m.ts >= ?
+                      AND m.ts <= ?
+                      AND COALESCE(m.is_deleted, 0) = 0
+                      AND COALESCE(u.is_bot, 0) = 0
+                    """,
+                    (channel_id, window_start.isoformat(), window_end.isoformat()),
+                )
+            message_count_current_window = int(count_row["count"]) if count_row else 0
+            previous_count_row = await self._database.fetchone(
                 """
                 SELECT COUNT(*) AS count
                 FROM messages AS m
@@ -874,23 +892,9 @@ class TriggerEngineService:
                   AND COALESCE(m.is_deleted, 0) = 0
                   AND COALESCE(u.is_bot, 0) = 0
                 """,
-                (channel_id, window_start.isoformat(), window_end.isoformat()),
+                (channel_id, previous_window_start.isoformat(), window_start.isoformat()),
             )
-        message_count_current_window = int(count_row["count"]) if count_row else 0
-        previous_count_row = await self._database.fetchone(
-            """
-            SELECT COUNT(*) AS count
-            FROM messages AS m
-            LEFT JOIN users AS u ON u.user_id = m.author_id
-            WHERE m.channel_id = ?
-              AND m.ts >= ?
-              AND m.ts <= ?
-              AND COALESCE(m.is_deleted, 0) = 0
-              AND COALESCE(u.is_bot, 0) = 0
-            """,
-            (channel_id, previous_window_start.isoformat(), window_start.isoformat()),
-        )
-        message_count_previous_window = int(previous_count_row["count"]) if previous_count_row else 0
+            message_count_previous_window = int(previous_count_row["count"]) if previous_count_row else 0
         message_count = message_count_current_window
         if message_count < min_messages and not allow_recovery and not force_publish:
             logger.debug(
@@ -1275,6 +1279,8 @@ class TriggerEngineService:
     async def _get_recent_barcello_activity(self, channel_id: str, fresh_minutes: int) -> dict[str, Any]:
         now = datetime.now(timezone.utc)
         start = now - timedelta(minutes=max(1, fresh_minutes))
+        if is_postgres(self._database):
+            return await self._database.recent_barcello_activity(channel_id, start.isoformat(), now.isoformat())
         row = await self._database.fetchone(
             """
             SELECT COUNT(*) AS count, COUNT(DISTINCT author_id) AS authors, MAX(ts) AS last_message_ts
@@ -3593,22 +3599,25 @@ class TriggerEngineService:
             target_rows_for_payload: list[dict[str, str]] = []
             missing_targets: list[str] = []
             for target in targets:
-                target_rows = await self._database.fetchall(
-                    """
-                    SELECT m.ts, m.content, m.message_id, m.guild_id, m.channel_id
-                    FROM messages AS m
-                    LEFT JOIN users AS u ON u.user_id = m.author_id
-                    WHERE m.channel_id = ?
-                      AND m.author_id = ?
-                      AND m.ts >= ?
-                      AND m.ts <= ?
-                      AND COALESCE(m.is_deleted, 0) = 0
-                      AND COALESCE(u.is_bot, 0) = 0
-                    ORDER BY m.ts ASC
-                    LIMIT 120
-                    """,
-                    (channel_id, str(target.id), start_iso, end_iso),
-                )
+                if is_postgres(self._database):
+                    target_rows = await self._database.fetch_trigger_target_messages(channel_id, str(target.id), start_iso, end_iso)
+                else:
+                    target_rows = await self._database.fetchall(
+                        """
+                        SELECT m.ts, m.content, m.message_id, m.guild_id, m.channel_id
+                        FROM messages AS m
+                        LEFT JOIN users AS u ON u.user_id = m.author_id
+                        WHERE m.channel_id = ?
+                          AND m.author_id = ?
+                          AND m.ts >= ?
+                          AND m.ts <= ?
+                          AND COALESCE(m.is_deleted, 0) = 0
+                          AND COALESCE(u.is_bot, 0) = 0
+                        ORDER BY m.ts ASC
+                        LIMIT 120
+                        """,
+                        (channel_id, str(target.id), start_iso, end_iso),
+                    )
                 sampled_rows = self._sample_messages(list(target_rows), keep_start=12, keep_end=40)
                 items: list[dict[str, str]] = []
                 for row in sampled_rows:

@@ -187,4 +187,4 @@ def test_pool_constructor_uses_native_psycopg_options(monkeypatch):
     assert pool['min_size'] == 1 and pool['max_size'] == 2
     assert pool['kwargs']['autocommit'] is True
     assert pool['kwargs']['row_factory'] is rows.dict_row
-    assert pool['kwargs']['options'] == '-c timezone=UTC -c statement_timeout=30000 -c lock_timeout=5000'
+    assert pool['kwargs']['options'] == '-c timezone=UTC -c search_path=public,pg_catalog -c statement_timeout=30000 -c lock_timeout=5000'

@@ -12,6 +12,7 @@ from zoneinfo import ZoneInfo
 
 import discord
 
+from app.services.database_runtime import is_postgres
 from app.services.barcello_service import BarcelloService
 from app.services.database import DatabaseService
 
@@ -401,15 +402,18 @@ class QnaQueryEngine:
                 ]
                 score = max((self._score_candidate_match(candidate, item) for item in candidate_names if item), default=0)
                 _consider(score, str(member.id), getattr(member, "display_name", None) or getattr(member, "name", None))
-        rows = await self._db.fetchall(
-            """
-            SELECT gm.user_id, COALESCE(gm.nickname, u.display_name, u.global_name, u.username, gm.user_id) AS display
-            FROM guild_memberships gm
-            LEFT JOIN users u ON u.user_id = gm.user_id
-            WHERE gm.guild_id = ?
-            """,
-            (guild_id,),
-        )
+        if is_postgres(self._db):
+            rows = await self._db.list_member_display_names(guild_id)
+        else:
+            rows = await self._db.fetchall(
+                """
+                SELECT gm.user_id, COALESCE(gm.nickname, u.display_name, u.global_name, u.username, gm.user_id) AS display
+                FROM guild_memberships gm
+                LEFT JOIN users u ON u.user_id = gm.user_id
+                WHERE gm.guild_id = ?
+                """,
+                (guild_id,),
+            )
         for row in rows:
             display = str(row["display"] or "")
             score = self._score_candidate_match(candidate, display)

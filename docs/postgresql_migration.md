@@ -200,3 +200,60 @@ Psycopg 3, and concurrent transactions are not exercised by these checks; full
 PostgreSQL integration is still a mandatory release gate. The source schema
 remains unchanged at 67 tables. Real query plans, date normalization, FK/data
 quality checks, migration verification and backups remain separate work.
+
+## BM-0011b — Runtime routing and isolated PostgreSQL smoke
+
+The production gate remains **closed**. `create_live_repository` enforces
+`require_live_sqlite` even if `create_bot` is invoked programmatically.
+`initialize_runtime_database` preserves SQLite initialization and rejects a
+PostgreSQL runtime. `create_repository` is available for explicitly configured
+standalone test/migration tools. `verify_postgres_schema` performs a read-only
+name/version/table-presence check, not a cutover authorization. A versioned
+migration marker, actual data verification, and startup readiness checks must
+be added before the final gate is opened.
+
+The native PostgreSQL paths are connected in the scheduler, QNA follow-up and
+member lookup, AURA archetype, Barcello trigger activity/target queries,
+greetings backfill, voice ingest, channel status and settings/template lookups.
+SQLite and test-double paths remain unchanged in the transitional branches;
+there is no general SQL translator or failover to SQLite on a PostgreSQL
+error. Lock conflicts are classified by SQLSTATE on the PostgreSQL path.
+Voice startup reconciles only the known PostgreSQL uniqueness violations;
+unrelated integrity/connection errors are not hidden. Diagnostics report the
+backend without exposing a DSN. PostgreSQL sessions use the explicit public
+schema search path. The current production SQLite schema and data are untouched.
+
+### Run the real smoke test separately after the regular deploy
+
+The following commands are run as the normal project user from the project
+root. They install the optional Psycopg dependencies in the existing venv and
+run a **new disposable cluster**, not the installed production cluster:
+
+```bash
+cd ~/Barcellometro2
+.venv/bin/python -m pip install -r tools/maintenance/requirements_postgres.txt
+.venv/bin/python -m tools.maintenance.bm_postgres_smoke
+```
+
+The smoke tool uses the existing PostgreSQL 14 server binaries
+(`/usr/lib/postgresql/14/bin`, overridable via `--bin-dir`). It rejects root,
+checks available RAM (1536 MiB) and disk (1 GiB), creates a private directory
+under `/tmp`, and uses a private Unix socket only (no TCP listener). No
+production DSN or PG environment variables are used. It neither invokes sudo
+or systemd nor starts Discord/AI. It does not import the source `bot.sqlite` or
+contact `overlay_manager`. Its cluster has a 32 MiB shared buffer allocation,
+2 MiB work_mem, and at most 12 connections; these settings do not affect the
+existing cluster. All synthetic data and the cluster are removed on confirmed
+shutdown. If cleanup cannot be confirmed, the tool reports the private path
+and returns an error instead of deleting a potentially running server's files.
+
+The smoke exercises all 67 DDL tables, transaction rollback, cross-pool atomic
+counters, message ingestion/inactivity deduplication, trigger/AURA queries,
+QNA persistence and expiry, moderation/member flow/status, concurrent voice
+session uniqueness, and all five scheduled publication families including
+stale-slot skipping and concurrent claims. It is an initial real integration
+check, not exhaustive coverage of the 332 domain methods or a data migration.
+The ordinary deploy pytest remains offline; no test in it opens a PostgreSQL
+connection or starts a cluster. The next stages must implement full integration
+coverage, versioned schema lifecycle, backups/restore, source-data auditing,
+verified COPY migration and a coordinated cutover for all three instances.

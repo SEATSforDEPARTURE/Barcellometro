@@ -7,6 +7,7 @@ from urllib.parse import urlparse
 
 import discord
 
+from app.services.database_runtime import is_postgres
 from app.services.database import DatabaseService
 
 IMAGES_ENABLED_KEY = "embed_images.enabled"
@@ -189,10 +190,13 @@ class EmbedImagesService:
         return await self._get_prefixed_settings(IMAGES_SERVICE_THUMBNAIL_PREFIX)
 
     async def _get_prefixed_settings(self, prefix: str) -> dict[str, str]:
-        rows = await self._database.fetchall(
-            "SELECT key, value FROM settings WHERE key LIKE ? ORDER BY key",
-            (f"{prefix}%",),
-        )
+        if is_postgres(self._database):
+            rows = await self._database.list_settings_by_prefix(prefix)
+        else:
+            rows = await self._database.fetchall(
+                "SELECT key, value FROM settings WHERE key LIKE ? ORDER BY key",
+                (f"{prefix}%",),
+            )
         out: dict[str, str] = {}
         for row in rows:
             key = row["key"]

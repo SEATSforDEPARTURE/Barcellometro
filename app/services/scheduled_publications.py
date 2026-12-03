@@ -3,6 +3,7 @@ from datetime import datetime, timedelta, timezone
 import logging
 from zoneinfo import ZoneInfo
 
+from app.services.database_runtime import is_postgres
 from app.services.scheduler_utils import _parse_utc_iso
 
 logger = logging.getLogger(__name__)
@@ -63,13 +64,16 @@ async def advance(db, table, row, now, *, reason):
         values = (following.isoformat() if following else str(due), int(following is not None))
         sets = 'next_run_at = ?, enabled = ?'
     # Only scheduler owns the slot; concurrent command edits are not overwritten.
-    conn = db._conn
-    cursor = await conn.execute(
-        f'UPDATE {table} SET {sets}, updated_at = ? WHERE id = ? AND {active} AND {due_expr} = ?',
-        (*values, now.isoformat(), int(row['id']), due),
-    )
-    await conn.commit()
-    changed = cursor.rowcount == 1
+    if is_postgres(db):
+        changed = await db.compare_and_swap_publication(table, row, following.isoformat() if following else None, now.isoformat())
+    else:
+        conn = db._conn
+        cursor = await conn.execute(
+            f'UPDATE {table} SET {sets}, updated_at = ? WHERE id = ? AND {active} AND {due_expr} = ?',
+            (*values, now.isoformat(), int(row['id']), due),
+        )
+        await conn.commit()
+        changed = cursor.rowcount == 1
     if changed:
         logger.info('publication %s table=%s id=%s due=%s next=%s', reason, table, row['id'], due, following)
     return changed
@@ -81,8 +85,11 @@ async def skip_expired(db, now=None, *, startup=False, tables=None):
     count = 0
     for table in tables or TABLES:
         active, due_expr, _ = TABLES[table]
-        rows = await db.fetchall(f'SELECT * FROM {table} WHERE {active} AND julianday({due_expr}) <= julianday(?)',
-                                 (cutoff.isoformat(),))
+        if is_postgres(db):
+            rows = await db.publication_candidates(table, cutoff.isoformat())
+        else:
+            rows = await db.fetchall(f'SELECT * FROM {table} WHERE {active} AND julianday({due_expr}) <= julianday(?)',
+                                     (cutoff.isoformat(),))
         for row in rows:
             count += await advance(db, table, row, now, reason='SKIP_EXPIRED')
     return count
@@ -103,7 +110,10 @@ async def claim(db, table, row, now=None):
 async def record_summary_sent(db, table, schedule_id):
     assert table in ('channel_summary_schedule', 'server_summary_schedule')
     now = datetime.now(timezone.utc).isoformat()
-    await db.execute(f'UPDATE {table} SET last_run_at = ?, last_sent_at = ? WHERE id = ?', (now, now, schedule_id))
+    if is_postgres(db):
+        await db.record_summary_publication_sent(table, schedule_id, now)
+    else:
+        await db.execute(f'UPDATE {table} SET last_run_at = ?, last_sent_at = ? WHERE id = ?', (now, now, schedule_id))
 
 
 def summary_window(row, now):

@@ -11,6 +11,7 @@ from collections.abc import Awaitable, Callable, Iterable
 
 import discord
 
+from app.services.database_runtime import is_postgres
 from app.services.database import DatabaseService
 from app.services.embed_status_placeholders import render_supported_placeholders
 
@@ -470,10 +471,13 @@ class FooterService:
         return _clean(await self._database.get_setting(FOOTER_GLOBAL_THUMBNAIL_KEY)) or None
 
     async def get_service_phrases(self) -> dict[str, str]:
-        rows = await self._database.fetchall(
-            "SELECT key, value FROM settings WHERE key LIKE ? ORDER BY key",
-            (f"{FOOTER_SERVICE_PHRASE_PREFIX}%",),
-        )
+        if is_postgres(self._database):
+            rows = await self._database.list_settings_by_prefix(FOOTER_SERVICE_PHRASE_PREFIX)
+        else:
+            rows = await self._database.fetchall(
+                "SELECT key, value FROM settings WHERE key LIKE ? ORDER BY key",
+                (f"{FOOTER_SERVICE_PHRASE_PREFIX}%",),
+            )
         out: dict[str, str] = {}
         for row in rows:
             key = row["key"]
@@ -484,10 +488,13 @@ class FooterService:
         return out
 
     async def get_service_thumbnails(self) -> dict[str, str]:
-        rows = await self._database.fetchall(
-            "SELECT key, value FROM settings WHERE key LIKE ? ORDER BY key",
-            (f"{FOOTER_SERVICE_THUMBNAIL_PREFIX}%",),
-        )
+        if is_postgres(self._database):
+            rows = await self._database.list_settings_by_prefix(FOOTER_SERVICE_THUMBNAIL_PREFIX)
+        else:
+            rows = await self._database.fetchall(
+                "SELECT key, value FROM settings WHERE key LIKE ? ORDER BY key",
+                (f"{FOOTER_SERVICE_THUMBNAIL_PREFIX}%",),
+            )
         out: dict[str, str] = {}
         for row in rows:
             key = row["key"]

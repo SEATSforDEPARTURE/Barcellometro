@@ -8,6 +8,7 @@ from app.core.bot import create_bot, normalize_instance_mode
 from app.core.config import load_config
 from app.core.logging_setup import setup_logging
 from app.config.overrides import ConfigOverridesService
+from app.services.database_runtime import initialize_runtime_database
 
 logger = logging.getLogger(__name__)
 
@@ -43,7 +44,7 @@ def main() -> None:
 
     async def runner() -> None:
         await database.connect()
-        await database.initialize_schema()
+        await initialize_runtime_database(database)
         config_overrides = ConfigOverridesService(database)
         await config_overrides.apply_overrides_once()
         footer_service = registry.get("footer") if registry.has("footer") else None

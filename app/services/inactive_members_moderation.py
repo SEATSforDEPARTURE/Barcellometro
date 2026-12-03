@@ -6,11 +6,10 @@ import json
 import logging
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
-from typing import Any
+from typing import Any, Mapping
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
-import aiosqlite
 import discord
 
 from app.services.discord_embed_utils import FIELD_MAX, safe_add_field, safe_set_description
@@ -967,7 +966,7 @@ class InactiveMembersModerationService:
         return (1, dt)
 
     @classmethod
-    def _parse_state_reminder_dt(cls, state: aiosqlite.Row | None) -> datetime | None:
+    def _parse_state_reminder_dt(cls, state: Mapping[str, Any] | None) -> datetime | None:
         if not state:
             return None
         return cls._parse_last_message_dt(state["last_reminder_at"])
@@ -988,7 +987,7 @@ class InactiveMembersModerationService:
             return f"-{hours}h {minutes}m"
         return f"-{minutes}m"
 
-    def _format_inactive_preview_line(self, idx: int, candidate: InactiveCandidate, *, state: aiosqlite.Row | None, cfg: dict[str, Any]) -> str:
+    def _format_inactive_preview_line(self, idx: int, candidate: InactiveCandidate, *, state: Mapping[str, Any] | None, cfg: dict[str, Any]) -> str:
         grace_days = int(cfg.get("grace_days_after_reminder", 7)) if cfg else 7
         reminder_dt = self._parse_state_reminder_dt(state)
         if reminder_dt is None:
@@ -1012,7 +1011,7 @@ class InactiveMembersModerationService:
         idx: int,
         candidate: InactiveCandidate,
         *,
-        state: aiosqlite.Row | None = None,
+        state: Mapping[str, Any] | None = None,
         cfg: dict[str, Any] | None = None,
         guild: discord.Guild | None = None,
     ) -> str:
@@ -1097,14 +1096,14 @@ class InactiveMembersModerationService:
         guild_id: str,
         inactive: list[InactiveCandidate],
         cfg: dict[str, Any],
-    ) -> list[tuple[InactiveCandidate, aiosqlite.Row, datetime, timedelta]]:
+    ) -> list[tuple[InactiveCandidate, Mapping[str, Any], datetime, timedelta]]:
         if not inactive:
             return []
         grace_days = int(cfg.get("grace_days_after_reminder", 7))
         states = await self._database.fetch_inactivity_user_states(guild_id, [str(c.member.id) for c in inactive])
         now = datetime.now(timezone.utc)
         activity_token = self._activity_token(guild_id)
-        expired: list[tuple[InactiveCandidate, aiosqlite.Row, datetime, timedelta]] = []
+        expired: list[tuple[InactiveCandidate, Mapping[str, Any], datetime, timedelta]] = []
         for candidate in inactive:
             state = states.get(str(candidate.member.id))
             reminder_at = self._parse_state_reminder_dt(state)

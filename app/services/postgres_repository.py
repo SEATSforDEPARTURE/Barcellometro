@@ -5843,7 +5843,7 @@ class PostgresRepository(PostgresDatabase):
     # The next integration stage connects callers to these named operations.
     async def list_settings_by_prefix(self, prefix: str) -> list[dict[str, Any]]:
         return await self.fetchall(
-            "SELECT key, value FROM settings WHERE key LIKE %s ORDER BY key ASC NULLS FIRST",
+            "SELECT key, value FROM settings WHERE LOWER(key) LIKE LOWER(%s) ORDER BY key ASC NULLS FIRST",
             (f"{prefix}%",),
         )
 
@@ -5959,3 +5959,67 @@ class PostgresRepository(PostgresDatabase):
         if table not in ('channel_summary_schedule', 'server_summary_schedule'):
             raise ValueError('Not a summary schedule table')
         await self.execute(f'UPDATE {table} SET last_run_at = %s, last_sent_at = %s WHERE id = %s', (now_iso,now_iso,schedule_id))
+
+    async def list_member_display_names(self, guild_id: str) -> list[dict[str, Any]]:
+        return await self.fetchall(
+            """SELECT gm.user_id, COALESCE(gm.nickname, u.display_name, u.global_name, u.username, gm.user_id) AS display
+            FROM guild_memberships gm LEFT JOIN users u ON u.user_id = gm.user_id
+            WHERE gm.guild_id = %s""", (guild_id,)
+        )
+
+    async def fetch_archetype_metric_rows(self, guild_id: str, user_id: str, period_start: str, period_end: str) -> tuple:
+        totals = await self.fetchone(
+            """
+            SELECT
+                COUNT(*) AS msg_count,
+                COUNT(DISTINCT channel_id) AS channel_diversity,
+                COUNT(DISTINCT substr(ts, 1, 10)) AS active_days,
+                SUM(CASE WHEN reply_to_message_id IS NOT NULL THEN 1 ELSE 0 END) AS replies_sent
+            FROM messages
+            WHERE guild_id = %s AND author_id = %s AND ts >= %s AND ts <= %s AND COALESCE(is_deleted, 0) = 0
+            """,
+            (guild_id, user_id, period_start, period_end),
+        )
+        day_rows = await self.fetchall(
+            """
+            SELECT substr(ts, 1, 10) AS day_key, COUNT(*) AS day_msgs
+            FROM messages
+            WHERE guild_id = %s AND author_id = %s AND ts >= %s AND ts <= %s AND COALESCE(is_deleted, 0) = 0
+            GROUP BY day_key
+            """,
+            (guild_id, user_id, period_start, period_end),
+        )
+        mention_rows = await self.fetchall(
+            """
+            SELECT mentions_json
+            FROM messages
+            WHERE guild_id = %s AND author_id = %s AND ts >= %s AND ts <= %s AND COALESCE(is_deleted, 0) = 0
+            """,
+            (guild_id, user_id, period_start, period_end),
+        )
+        first_msg_days = await self.fetchone(
+            """
+            SELECT COUNT(*) AS cnt
+            FROM (
+                SELECT m.message_id
+                FROM messages m
+                JOIN (
+                    SELECT substr(ts, 1, 10) AS day_key, MIN(ts) AS min_ts
+                    FROM messages
+                    WHERE guild_id = %s AND ts >= %s AND ts <= %s AND COALESCE(is_deleted, 0) = 0
+                    GROUP BY day_key
+                ) first_of_day ON substr(m.ts, 1, 10) = first_of_day.day_key AND m.ts = first_of_day.min_ts
+                WHERE m.guild_id = %s AND m.author_id = %s
+            ) t
+            """,
+            (guild_id, period_start, period_end, guild_id, user_id),
+        )
+        mission_row = await self.fetchone(
+            """
+            SELECT COUNT(*) AS completed
+            FROM aura_events_ledger
+            WHERE guild_id = %s AND user_id = %s AND ts >= %s AND ts <= %s AND reason_code = 'mission_completed'
+            """,
+            (guild_id, user_id, period_start, period_end),
+        )
+        return totals, day_rows, mention_rows, first_msg_days, mission_row
