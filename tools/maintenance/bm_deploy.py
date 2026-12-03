@@ -6,6 +6,8 @@ import argparse
 import contextlib
 import datetime as dt
 import fcntl
+import hashlib
+import math
 import json
 import os
 from pathlib import Path, PurePosixPath
@@ -396,7 +398,8 @@ def test_options():
         'reserve': number('TEST_BATCH_PARALLEL_RESERVE_MB', 1000, 0),
         'rss': number('TEST_BATCH_MAX_RSS_MB', 4096),
         'swap': min(100, number('TEST_BATCH_MAX_SWAP_PERCENT', 90)),
-        'timeout': number('BM_TEST_TIMEOUT_SEC', os.environ.get('TEST_BATCH_TIMEOUT_SECONDS', 180)),
+        'timeout': number('BM_TEST_TIMEOUT_SEC', os.environ.get('TEST_BATCH_TIMEOUT_SECONDS', 1800)),
+        'max_files': number('TEST_BATCH_MAX_FILES', 100),
     }
 
 
@@ -404,6 +407,43 @@ def stop_worker(process):
     with contextlib.suppress(ProcessLookupError):
         os.killpg(process.pid, signal.SIGKILL)
     process.wait()
+
+
+def plan_batches(candidate, tests, history, opts):
+    """Use genuine multi-file pytest batches only for fingerprinted compatible tests.
+
+    New/edited tests (or a changed conftest) fall back to per-file isolation.
+    Balance the compatible pool by historical durations; reserve enough batches
+    to distribute work across workers, even for this relatively small suite.
+    """
+    safe = {}
+    try:
+        data = json.loads((candidate / 'tools/maintenance/bm_batch_safe.json').read_text())
+        if data['schema'] == 1 and hashlib.sha256((candidate / 'tests/conftest.py').read_bytes()).hexdigest() == data['conftest_sha256']:
+            if isinstance(data['files'], dict):
+                safe = data['files']
+    except (OSError, ValueError, TypeError, KeyError):
+        pass
+    def weight(name):
+        return max(0.01, history.get(name, 0.5))
+    compatible, single = [], []
+    for name in sorted(tests, key=lambda x: (-weight(x), x)):
+        if name != 'tests/test_bm_deploy.py' and safe.get(name) == hashlib.sha256((candidate / name).read_bytes()).hexdigest():
+            compatible.append(name)
+        else:
+            single.append([name])
+    groups = []
+    if compatible:
+        # Same hard file cap as OM; smaller groups keep a small suite balanced.
+        count = min(len(compatible), max(math.ceil(len(compatible) / opts['max_files']), opts['workers']))
+        bins = [[] for _ in range(count)]
+        weights = [0.0] * count
+        for name in compatible:
+            i = min((i for i in range(count) if len(bins[i]) < opts['max_files']), key=lambda i: (weights[i], i))
+            bins[i].append(name)
+            weights[i] += weight(name)
+        groups = [group for group in bins if group]
+    return sorted(single + groups, key=lambda group: (-sum(weight(n) for n in group), group[0]))
 
 
 def test_candidate(root, candidate, temporary):
@@ -425,20 +465,42 @@ def test_candidate(root, candidate, temporary):
     except (OSError, ValueError, TypeError, KeyError):
         pass
     # Longest known files first; unknown files still run exactly once.
-    pending = list(enumerate(sorted(tests, key=lambda x: -history.get(x, 0)), 1))
-    runner = """import runpy, sys
+    batches = plan_batches(candidate, tests, history, opts)
+    pending = list(enumerate(batches, 1))
+    runner = """import json, os, sys
+from pathlib import Path
+from collections import defaultdict
 def guard(event, args):
     if event in ('socket.connect', 'socket.getaddrinfo', 'socket.gethostbyname', 'socket.gethostbyaddr', 'socket.sendto'):
         raise PermissionError('Rete non consentita nei test deploy')
 sys.addaudithook(guard)
-runpy.run_module('pytest', run_name='__main__')
+import pytest
+class Coverage:
+    def __init__(self):
+        self.collected = defaultdict(set)
+        self.completed = defaultdict(set)
+        self.seconds = defaultdict(float)
+    def pytest_collection_finish(self, session):
+        for item in session.items:
+            self.collected[item.nodeid.split('::', 1)[0]].add(item.nodeid)
+    def pytest_runtest_logreport(self, report):
+        name = report.nodeid.split('::', 1)[0]
+        self.seconds[name] += report.duration
+        if report.when == 'teardown':
+            self.completed[name].add(report.nodeid)
+coverage = Coverage()
+code = pytest.main(sys.argv[1:], plugins=[coverage])
+Path(os.environ['BM_PYTEST_COVERAGE_PATH']).write_text(json.dumps({
+    name: {'collected': len(nodes), 'completed': len(nodes & coverage.completed[name]), 'seconds': coverage.seconds[name]}
+    for name, nodes in coverage.collected.items()}))
+raise SystemExit(code)
 """
     active_jobs = {}
     results = []
     peak = 0
     suite_start = time.monotonic()
     section("🧪 TEST")
-    say(f"[batch-runner] {len(tests)} files, {len(tests)} batches (max {opts['workers']} workers; RAM minima {opts['floor']} MiB)")
+    say(f"[batch-runner] {len(tests)} files, {len(batches)} batches (max {opts['workers']} workers; max {opts['max_files']} files/batch; RAM minima {opts['floor']} MiB)")
     try:
         while pending or active_jobs:
             info = test_memory()
@@ -462,8 +524,17 @@ runpy.run_module('pytest', run_name='__main__')
                     continue
                 stop_worker(p)
                 job['log'].close()
+                group = job['files']
+                coverage = {}
+                if status == 'OK':
+                    try:
+                        coverage = json.loads(job['coverage_path'].read_text())
+                        if not all(coverage[name]['collected'] > 0 and coverage[name]['completed'] == coverage[name]['collected'] for name in group):
+                            status = 'copertura pytest incompleta'
+                    except (OSError, ValueError, TypeError, KeyError):
+                        status = 'copertura pytest incompleta'
                 outcome = 'PASS' if status == 'OK' else 'FAIL'
-                say(f"[batch-runner] {outcome} {job['index']}/{len(tests)} in {elapsed:.1f}s (worker {slot}, peak pytest RSS {job['peak_rss']} MiB) | TEST {job['index']}/{len(tests)}: {Path(job['file']).name}")
+                say(f"[batch-runner] {outcome} {job['index']}/{len(batches)} in {elapsed:.1f}s (worker {slot}, peak pytest RSS {job['peak_rss']} MiB) | TEST {job['index']}/{len(batches)}: {', '.join(Path(name).name for name in group)}")
                 output = job['log_path'].read_text(errors='replace').rstrip()
                 if status != 'OK':
                     say(output)
@@ -476,7 +547,15 @@ runpy.run_module('pytest', run_name='__main__')
                                     and " in " in line), "")
                     if summary:
                         say(f"[batch-runner] {summary}")
-                results.append({'file': job['file'], 'status': status, 'seconds': round(elapsed, 3), 'peak_rss_mb': job['peak_rss']})
+                # Measured test phases plus an apportioned share of interpreter/collection overhead.
+                # A failed batch is never a passing file, even if some individual cases passed.
+                weights = [max(0.01, history.get(name, 0.5)) for name in group]
+                measured = [float(coverage[name]['seconds']) if status == 'OK' else 0.0 for name in group]
+                overhead = max(0.0, elapsed - sum(measured))
+                for name, weight, duration in zip(group, weights, measured):
+                    results.append({'file': name, 'status': status, 'seconds': round(duration + overhead * weight / sum(weights), 3),
+                                    'test_seconds': round(duration, 3), 'peak_rss_mb': job['peak_rss'],
+                                    'batch': job['index'], 'batch_size': len(group)})
                 shutil.rmtree(job['directory'])
                 del active_jobs[slot]
                 if status.startswith('RSS oltre'):
@@ -485,8 +564,8 @@ runpy.run_module('pytest', run_name='__main__')
             while pending and len(active_jobs) < opts['workers']:
                 # Infrastructure tests launch their own subprocesses; do not overlap
                 # them with the rest of the suite.
-                exclusive = pending[0][1] == 'tests/test_bm_deploy.py'
-                if active_jobs and (exclusive or any(j['file'] == 'tests/test_bm_deploy.py' for j in active_jobs.values())):
+                exclusive = pending[0][1] == ['tests/test_bm_deploy.py']
+                if active_jobs and (exclusive or any(j['files'] == ['tests/test_bm_deploy.py'] for j in active_jobs.values())):
                     break
                 available = test_memory()['MemAvailable']
                 required = max(opts['start'], opts['floor']) if not active_jobs else max(opts['start'], opts['floor'] + opts['reserve'] * len(active_jobs))
@@ -495,8 +574,8 @@ runpy.run_module('pytest', run_name='__main__')
                         raise RuntimeError('RAM insufficiente per avviare il prossimo worker')
                     break
                 slot = next(i for i in range(1, opts['workers'] + 1) if i not in active_jobs)
-                index, test = pending.pop(0)
-                directory = temporary / f'worker-{slot}-file-{index}'
+                index, group = pending.pop(0)
+                directory = temporary / f'worker-{slot}-batch-{index}'
                 directory.mkdir()
                 test_root = directory / 'project'
                 shutil.copytree(candidate, test_root, ignore=shutil.ignore_patterns('.git'))
@@ -507,20 +586,22 @@ runpy.run_module('pytest', run_name='__main__')
                 env = {'PATH': f'{python.parent}:/usr/bin:/bin', 'HOME': str(home), 'TMPDIR': str(tmp),
                        'LANG': 'C.UTF-8', 'TERM': 'xterm-256color', 'PYTHONPATH': str(test_root),
                        'PYTHONNOUSERSITE': '1', 'PYTHONDONTWRITEBYTECODE': '1', 'DB_PATH': str(home / 'test.sqlite'),
-                       'HF_HUB_OFFLINE': '1', 'TRANSFORMERS_OFFLINE': '1', 'OMP_NUM_THREADS': '1', 'MKL_NUM_THREADS': '1',
+                       'HF_HUB_OFFLINE': '1', 'TRANSFORMERS_OFFLINE': '1', 'OMP_NUM_THREADS': '1',
+                       'BM_PYTEST_COVERAGE_PATH': str(directory / 'coverage.json'), 'MKL_NUM_THREADS': '1',
                        'OPENBLAS_NUM_THREADS': '1'}
                 log_path = directory / 'pytest.log'
                 log = log_path.open('wb')
                 try:
-                    p = subprocess.Popen([str(python), '-c', runner, '--color=yes', '-q', test],
+                    p = subprocess.Popen([str(python), '-c', runner, '--color=yes', '-q', *group],
                                          cwd=test_root, env=env, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
                 except BaseException:
                     log.close()
                     raise
-                active_jobs[slot] = {'process': p, 'file': test, 'index': index, 'started': time.monotonic(),
-                                     'peak_rss': 0, 'directory': directory, 'log': log, 'log_path': log_path}
+                active_jobs[slot] = {'process': p, 'files': group, 'index': index, 'started': time.monotonic(),
+                                     'peak_rss': 0, 'directory': directory, 'log': log, 'log_path': log_path,
+                                     'coverage_path': directory / 'coverage.json'}
                 peak = max(peak, len(active_jobs))
-                say(f"[batch-runner] START {index}/{len(tests)} (1 file, {'EXCLUSIVE' if exclusive else 'parallel'}, workers={len(active_jobs)}, available={available} MiB) | worker {slot}: {test}")
+                say(f"[batch-runner] START {index}/{len(batches)} ({len(group)} file, {'EXCLUSIVE' if exclusive else 'parallel'}, workers={len(active_jobs)}, available={available} MiB) | worker {slot}: {', '.join(group)}")
                 if exclusive:
                     break
             if active_jobs:
@@ -532,17 +613,19 @@ runpy.run_module('pytest', run_name='__main__')
     failures = [r for r in results if r['status'] != 'OK']
     say(f'== RIEPILOGO TEST: {len(results) - len(failures)}/{len(tests)} file OK, {len(failures)} file falliti ==')
     say(f'Worker simultanei: {peak}/{opts["workers"]} | durata suite: {time.monotonic()-suite_start:.2f}s')
+    if any(r['batch_size'] > 1 for r in failures):
+        say('Nota: i file di un batch fallito non sono certificati individualmente; consultare il dettaglio pytest.')
     for result in failures:
         say(f'FAIL: {result["file"]} ({result["status"]})')
     if failures or len(results) != len(tests):
         raise RuntimeError(f'Suite fallita: {len(failures)} file su {len(tests)}; deploy bloccato')
-    say(f"[batch-runner] ALL {len(tests)} batches passed ({len(tests)} files)")
+    say(f"[batch-runner] ALL {len(batches)} batches passed ({len(tests)} files)")
     say("✅ TEST PASSATI")
     timing("pytest-complete", suite_start)
     report.parent.mkdir(exist_ok=True)
     with tempfile.NamedTemporaryFile(mode='w', dir=report.parent, delete=False) as stream:
         tmp_report = Path(stream.name)
-        json.dump({'workers': opts['workers'], 'peak_workers': peak, 'results': results}, stream, indent=2)
+        json.dump({'workers': opts['workers'], 'peak_workers': peak, 'batches': len(batches), 'results': results}, stream, indent=2)
     tmp_report.replace(report)
 
 
@@ -572,44 +655,54 @@ def deploy(root, branch, args):
         raise RuntimeError("Servizio legacy attivo: verificare prima del deploy")
     old = git(root, "rev-parse", "HEAD").strip()
     patch = pick_patch(root, args.patch)
-    section("📥 GIT PULL / FETCH")
-    git(root, "fetch", "origin", capture=False)
-    remote = git(root, "rev-parse", f"origin/{branch}").strip()
-    git(root, "merge-base", "--is-ancestor", old, remote)
-    check_tree(root, remote)
+    # Cheap preflight checks before downtime; memory is checked AFTER stopping.
     disk_guard(root, 128*1024**2)
     disk_guard(Path(tempfile.gettempdir()), 256*1024**2)
-    memory_guard()
-    say("✅ Controlli repository, disco e RAM superati")
-    with tempfile.TemporaryDirectory(prefix="bm-deploy-") as temp:
-        temporary = Path(temp)
-        candidate = temporary / "candidate"
-        git(root, "worktree", "add", "--detach", str(candidate), remote, capture=False)
-        try:
-            section("📦 APPLY PATCH ZIP")
-            say(patch.name if patch else "Nessuna patch ZIP in attesa")
-            if patch:
-                load_patch(patch, candidate, remote)
-            git(candidate, "add", "-A", capture=False)
-            tree = git(candidate, "write-tree").strip()
-            check_tree(candidate, tree)
-            test_candidate(root, candidate, temporary)
-            if git(candidate, "status", "--porcelain").strip():
-                git(candidate, "commit", "-m", f"BM deploy: {patch.name if patch else 'update'}", capture=False)
-            new = git(candidate, "rev-parse", "HEAD").strip()
-            if git(root, "status", "--porcelain").strip() or git(root, "rev-parse", "HEAD").strip() != old:
-                raise RuntimeError("Repository operativo cambiato durante i test")
-            initial = tuple(u for u in UNITS if active(u))
-            desired = UNITS if args.start else initial
-            published = False
+    initial = tuple(u for u in UNITS if active(u))
+    desired = UNITS if args.start else initial
+    published = False
+    stopped = False
+    new = old
+    if initial or desired:
+        run(["sudo", "-v"])
+    try:
+        section("🛑 STOP SERVICE PRE-UPDATE")
+        say(", ".join(initial) or "Servizi già spenti")
+        stopped = True  # includes partial stop failures
+        service("stop", initial)
+        if any(active(u) for u in UNITS) or active(LEGACY_UNIT):
+            raise RuntimeError("Servizi Barcellometro non tutti arrestati")
+        say("✅ Tutte le istanze Barcellometro sono ferme")
+        section("📥 GIT PULL / FETCH")
+        git(root, "fetch", "origin", capture=False)
+        remote = git(root, "rev-parse", f"origin/{branch}").strip()
+        git(root, "merge-base", "--is-ancestor", old, remote)
+        check_tree(root, remote)
+        say("✅ Controlli repository e disco superati")
+        with tempfile.TemporaryDirectory(prefix="bm-deploy-") as temp:
+            temporary = Path(temp)
+            candidate = temporary / "candidate"
+            git(root, "worktree", "add", "--detach", str(candidate), remote, capture=False)
             try:
-                if initial or desired:
-                    run(["sudo", "-v"])
-                section("🛑 STOP SERVICE PRE-UPDATE")
-                say(", ".join(initial) or "Servizi già spenti")
-                service("stop", initial)
+                section("📦 APPLY PATCH ZIP")
+                say(patch.name if patch else "Nessuna patch ZIP in attesa")
+                if patch:
+                    load_patch(patch, candidate, remote)
+                git(candidate, "add", "-A", capture=False)
+                tree = git(candidate, "write-tree").strip()
+                check_tree(candidate, tree)
+                section("🧹 PREPARAZIONE MEMORIA TEST")
+                memory_guard()
                 if any(active(u) for u in UNITS) or active(LEGACY_UNIT):
-                    raise RuntimeError("Servizi Barcellometro non tutti arrestati")
+                    raise RuntimeError("Un servizio Barcellometro è ripartito prima dei test")
+                test_candidate(root, candidate, temporary)
+                if git(candidate, "status", "--porcelain").strip():
+                    git(candidate, "commit", "-m", f"BM deploy: {patch.name if patch else 'update'}", capture=False)
+                new = git(candidate, "rev-parse", "HEAD").strip()
+                if git(root, "status", "--porcelain").strip() or git(root, "rev-parse", "HEAD").strip() != old:
+                    raise RuntimeError("Repository operativo cambiato durante i test")
+                if any(active(u) for u in UNITS) or active(LEGACY_UNIT):
+                    raise RuntimeError("Un servizio Barcellometro è ripartito durante i test")
                 section("🗜️ PROJECT SNAPSHOT ZIP")
                 snapshot_started = time.monotonic()
                 before = code_snapshot(root, branch, "before")
@@ -618,7 +711,6 @@ def deploy(root, branch, args):
                 section("📥 AGGIORNAMENTO REPOSITORY")
                 git(root, "merge", "--ff-only", "--no-overwrite-ignore", new, capture=False)
                 say("✅ REPOSITORY AGGIORNATO")
-                # Verify candidate code snapshot before publishing; do not rotate current CODE until success.
                 section("🗜️ PROJECT SNAPSHOT CODE")
                 code_snapshot(root, branch)
                 timing("snapshot-and-update", snapshot_started)
@@ -626,42 +718,50 @@ def deploy(root, branch, args):
                     section("📤 GIT PUSH")
                     git(root, "push", "origin", f"{new}:refs/heads/{branch}", capture=False)
                 published = True
-            except BaseException:
-                if not published:
-                    section("♻️ RIPRISTINO SERVICE / REPOSITORY")
-                    try:
-                        if git(root, "rev-parse", "HEAD").strip() == new and new != old:
-                            git(root, "reset", "--keep", old, capture=False)
-                        if git(root, "rev-parse", "HEAD").strip() != old:
-                            raise RuntimeError("Rollback non verificato: servizi lasciati fermi")
-                        service("start", initial)
-                    finally:
-                        if git(root, "rev-parse", "HEAD").strip() == old:
-                            with contextlib.suppress(Exception):
-                                code_snapshot(root, branch)
-                raise
-            # A published candidate may have migrations: never auto-revert after starting it.
-            try:
-                if patch:
-                    destination = root / "BM_patches/applied" / patch.name
-                    if destination.exists():
-                        destination = destination.with_name(f"{stamp()}-{patch.name}")
-                    patch.rename(destination)
             finally:
-                section("▶️ START SERVICE")
-                say(", ".join(desired) or "Servizi lasciati spenti")
-                service("start", desired)
-            if desired:
-                section("🩺 HEALTHCHECK")
-                time.sleep(8)
-                if not all(healthy(u) for u in desired):
-                    raise RuntimeError("Versione pubblicata, avvio non riuscito: controllare journalctl; nessun rollback DB automatico")
-            section("📜 STATUS")
-            say(f"✅ DEPLOY OK: {old[:12]} -> {new[:12]} | servizi: {', '.join(desired) or 'lasciati spenti'}")
-            say("✅ DEPLOY COMPLETATO")
-            return desired
-        finally:
-            git(root, "worktree", "remove", "--force", str(candidate), capture=False)
+                try:
+                    git(root, "worktree", "remove", "--force", str(candidate), capture=False)
+                except Exception as exc:
+                    if not published:
+                        raise
+                    say(f"⚠️ Pulizia worktree dopo pubblicazione non riuscita: {exc}")
+    except BaseException:
+        if stopped and not published:
+            section("♻️ RIPRISTINO SERVICE / REPOSITORY")
+            head = git(root, "rev-parse", "HEAD").strip()
+            if head == new and new != old:
+                git(root, "reset", "--keep", old, capture=False)
+            if git(root, "rev-parse", "HEAD").strip() != old or git(root, "status", "--porcelain").strip():
+                raise RuntimeError("Rollback non verificato: servizi lasciati fermi")
+            # Never start previously stopped services because of --start on a failed deploy.
+            service("start", initial)
+            if not all(healthy(u) for u in initial):
+                raise RuntimeError("Ripristino servizi incompleto: controllare journalctl")
+            if new != old and head == new:
+                with contextlib.suppress(Exception):
+                    code_snapshot(root, branch)
+            say("✅ Versione precedente e stato iniziale dei servizi ripristinati")
+        raise
+    # A published candidate may have migrations: never auto-revert after starting it.
+    try:
+        if patch:
+            destination = root / "BM_patches/applied" / patch.name
+            if destination.exists():
+                destination = destination.with_name(f"{stamp()}-{patch.name}")
+            patch.rename(destination)
+    finally:
+        section("▶️ START SERVICE")
+        say(", ".join(desired) or "Servizi lasciati spenti")
+        service("start", desired)
+    if desired:
+        section("🩺 HEALTHCHECK")
+        time.sleep(8)
+        if not all(healthy(u) for u in desired):
+            raise RuntimeError("Versione pubblicata, avvio non riuscito: controllare journalctl; nessun rollback DB automatico")
+    section("📜 STATUS")
+    say(f"✅ DEPLOY OK: {old[:12]} -> {new[:12]} | servizi: {', '.join(desired) or 'lasciati spenti'}")
+    say("✅ DEPLOY COMPLETATO")
+    return desired
 
 
 @contextlib.contextmanager
@@ -729,6 +829,17 @@ def publish_log(root, log_file, code, rc, tee_rc, *, owns_lock):
     say(f"📄 Log associato al deploy concluso: {target}")
 
 
+class DeployInterrupted(KeyboardInterrupt):
+    def __init__(self, signum):
+        super().__init__(f"Interruzione: {signal.Signals(signum).name}")
+        self.exit_code = 128 + signum
+
+
+def interrupt_deploy(signum, _frame):
+    # Let the existing rollback, worker cleanup and log-finalization paths run.
+    raise DeployInterrupted(signum)
+
+
 def main():
     global _capture_code
     _capture_code = None
@@ -779,7 +890,7 @@ def main():
                 else:
                     desired = deploy(root, branch, args)
             except (Exception, KeyboardInterrupt) as exc:
-                rc = rc or (130 if isinstance(exc, KeyboardInterrupt) else 1)
+                rc = rc or getattr(exc, "exit_code", 130 if isinstance(exc, KeyboardInterrupt) else 1)
                 say(f"❌ DEPLOY/SNAPSHOT INTERROTTO: {exc}")
             finally:
                 timing("TOTAL", started)
@@ -805,8 +916,10 @@ def main():
 
 
 if __name__ == "__main__":
+    for sig in (signal.SIGTERM, signal.SIGHUP):
+        signal.signal(sig, interrupt_deploy)
     try:
         sys.exit(main())
     except (Exception, KeyboardInterrupt) as exc:
         say(f"❌ DEPLOY/SNAPSHOT INTERROTTO: {exc}")
-        sys.exit(1)
+        sys.exit(getattr(exc, "exit_code", 130 if isinstance(exc, KeyboardInterrupt) else 1))

@@ -430,3 +430,153 @@ def test_real_deploy_pairs_log_and_captures_git_output(tmp_path, monkeypatch):
     assert bm.git(repo, 'rev-parse', 'HEAD') == bm.git(remote, 'rev-parse', 'dev7.4')
     assert (repo / 'BM_patches/applied/change.zip').is_file()
     assert bm.git(repo, 'status', '--porcelain') == ''
+
+
+def _batch_manifest(candidate, names):
+    import hashlib
+    manifest = candidate / 'tools/maintenance/bm_batch_safe.json'
+    manifest.parent.mkdir(parents=True, exist_ok=True)
+    conftest = candidate / 'tests/conftest.py'
+    conftest.write_text('# audited fixtures\n')
+    manifest.write_text(json.dumps({'schema': 1, 'conftest_sha256': hashlib.sha256(conftest.read_bytes()).hexdigest(),
+                                    'files': {name: hashlib.sha256((candidate / name).read_bytes()).hexdigest() for name in names}}))
+
+
+def test_batches_balance_and_fingerprint_changes(tmp_path):
+    tests = tmp_path / 'tests'
+    tests.mkdir()
+    names = [f'tests/test_{i}.py' for i in range(10)]
+    for name in names:
+        (tmp_path / name).write_text('def test_ok(): assert True\n')
+    _batch_manifest(tmp_path, names[:8])
+    opts = {'workers': 2, 'max_files': 3}
+    history = {name: 1.0+i for i, name in enumerate(names)}
+    plan = bm.plan_batches(tmp_path, names, history, opts)
+    assert sorted(n for group in plan for n in group) == sorted(names)
+    assert any(len(group) > 1 for group in plan)
+    assert max(map(len, plan)) == 3
+    assert [names[8]] in plan and [names[9]] in plan
+    (tmp_path / names[0]).write_text('def test_changed(): pass\n')
+    assert [names[0]] in bm.plan_batches(tmp_path, names, history, opts)
+    (tests / 'conftest.py').write_text('# modified\n')
+    assert all(len(group) == 1 for group in bm.plan_batches(tmp_path, names, history, opts))
+
+
+def test_real_multifile_batch_and_coverage(tmp_path, monkeypatch, capsys):
+    import shlex
+    import sys
+    monkeypatch.setattr(bm, 'memory_guard', lambda: None)
+    monkeypatch.setattr(bm, 'test_memory', lambda: {'MemAvailable': 8192})
+    monkeypatch.setenv('TEST_BATCH_MAX_WORKERS', '1')
+    root = tmp_path / 'root'
+    python = root / '.venv/bin/python'
+    python.parent.mkdir(parents=True)
+    python.write_text(f'#!/bin/sh\nexec {shlex.quote(sys.executable)} "$@"\n')
+    python.chmod(0o700)
+    candidate = tmp_path / 'candidate'
+    tests = candidate / 'tests'
+    tests.mkdir(parents=True)
+    a, b = 'tests/test_a.py', 'tests/test_b.py'
+    (candidate / a).write_text('def test_set():\n    import builtins\n    builtins.bm_batch_probe = True\n')
+    (candidate / b).write_text('def test_same_interpreter():\n    import builtins\n    assert builtins.bm_batch_probe\n')
+    _batch_manifest(candidate, [a, b])
+    temporary = tmp_path / 'temporary'
+    temporary.mkdir()
+    bm.test_candidate(root, candidate, temporary)
+    report = root / 'BM_snapshots/pytest-batches-last-success.json'
+    data = json.loads(report.read_text())
+    assert data['batches'] == 1 and len(data['results']) == 2
+    assert all(r['batch_size'] == 2 and r['status'] == 'OK' for r in data['results'])
+    assert '2 files, 1 batches' in capsys.readouterr().out
+    prior = report.read_bytes()
+    # A module skipped in collection must not be hidden by a passing neighbour.
+    (candidate / b).write_text('import pytest\npytest.skip("missing", allow_module_level=True)\n')
+    _batch_manifest(candidate, [a, b])
+    with pytest.raises(RuntimeError, match='Suite fallita'):
+        bm.test_candidate(root, candidate, temporary)
+    assert 'copertura pytest incompleta' in capsys.readouterr().out
+    assert report.read_bytes() == prior
+    # A failure within a multi-file batch must also block the deployment.
+    (candidate / b).write_text('def test_bad(): assert False\n')
+    _batch_manifest(candidate, [a, b])
+    with pytest.raises(RuntimeError, match='Suite fallita'):
+        bm.test_candidate(root, candidate, temporary)
+    assert 'test_bad' in capsys.readouterr().out
+    assert report.read_bytes() == prior
+
+
+@pytest.mark.parametrize('failure', ['test', 'stop', 'fetch', None])
+def test_services_stop_before_updates_and_restore_initial_state(tmp_path, monkeypatch, failure):
+    monkeypatch.setenv('BM_DISK_RESERVE_MB', '0')
+    repo = tmp_path / 'repo'
+    base = init(repo)
+    remote = tmp_path / 'remote.git'
+    bm.run(['git', 'init', '--bare', remote])
+    bm.git(repo, 'remote', 'add', 'origin', str(remote))
+    bm.git(repo, 'push', '-u', 'origin', 'dev7.4')
+    patch = make_zip(repo / 'BM_patches/change.zip', {'README.md': 'candidate\n'})
+    initial = {bm.UNITS[0], bm.UNITS[1]}
+    running = set(initial)
+    events = []
+    original_run, original_git, original_load = bm.run, bm.git, bm.load_patch
+    def run(args, *a, **kw):
+        if list(args) == ['sudo', '-v']:
+            return None
+        return original_run(args, *a, **kw)
+    def service(action, units):
+        events.append(action)
+        assert set(units) <= set(bm.UNITS)
+        if action == 'stop':
+            if failure == 'stop':
+                running.discard(bm.UNITS[0])  # simulate a partially completed stop
+                raise RuntimeError('stop failed')
+            running.difference_update(units)
+        elif action == 'start':
+            running.update(units)
+    def git(root, *args, **kw):
+        if args[0] == 'fetch':
+            assert not running
+            events.append('fetch')
+            if failure == 'fetch':
+                raise RuntimeError('fetch failed')
+        return original_git(root, *args, **kw)
+    def load(*a):
+        assert not running
+        events.append('patch')
+        return original_load(*a)
+    def memory():
+        assert not running
+        events.append('memory')
+    def test(*a):
+        assert not running
+        events.append('test')
+        if failure == 'test':
+            raise RuntimeError('test failed')
+    monkeypatch.setattr(bm, 'run', run)
+    monkeypatch.setattr(bm, 'git', git)
+    monkeypatch.setattr(bm, 'service', service)
+    monkeypatch.setattr(bm, 'active', lambda u: u in running)
+    monkeypatch.setattr(bm, 'healthy', lambda u: u in running)
+    monkeypatch.setattr(bm, 'load_patch', load)
+    monkeypatch.setattr(bm, 'memory_guard', memory)
+    monkeypatch.setattr(bm, 'test_candidate', test)
+    monkeypatch.setattr(bm, 'full_snapshot', lambda *a: None)
+    monkeypatch.setattr(bm.time, 'sleep', lambda *a: None)
+    args = SimpleNamespace(patch=None, start=True)
+    if failure:
+        with pytest.raises(RuntimeError, match=f'{failure} failed'):
+            bm.deploy(repo, 'dev7.4', args)
+        assert running == initial
+        assert bm.git(repo, 'rev-parse', 'HEAD').strip() == base
+        assert bm.git(remote, 'rev-parse', 'dev7.4').strip() == base
+        assert patch.exists()
+        assert events[-1] == 'start'
+        if failure == 'stop':
+            assert events == ['stop', 'start']
+    else:
+        assert bm.deploy(repo, 'dev7.4', args) == bm.UNITS
+        assert running == set(bm.UNITS)
+        assert not patch.exists()
+    assert events[0] == 'stop'
+    if failure not in ('stop', 'fetch'):
+        assert events[:5] == ['stop', 'fetch', 'patch', 'memory', 'test']

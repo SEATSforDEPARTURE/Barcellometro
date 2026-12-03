@@ -1,0 +1,32 @@
+{
+  "conftest_sha256": "d5ad1808e5fe7b79671187d3c02acf089a01bf0fc35b524353ad537660d9d696",
+  "files": {
+    "tests/test_admin_ai_commands.py": "e6a505ae661d56de0d1255786da10799ba863edc4e5a0252da8e41f26da09594",
+    "tests/test_barcello_service.py": "7e41021f067e5b10a2c9ae019421a7b1bacaa429bc5bef8a22540173e530bf08",
+    "tests/test_barcello_window.py": "987ecaa364911425a28a61a357dbbee36bfe24bd58916e66be7a3a37c8294f07",
+    "tests/test_campaign_content_commands.py": "7d3ba797ca05328f3584b5ba40449c507d5365fd25b219645cf81c19c5ba3932",
+    "tests/test_campaign_content_fetchers_sources.py": "03986cc91557447a0b02b44bba9ccb55098b7f30ea7dc097bb7fbddc8ac50bbd",
+    "tests/test_climate_analysis_service.py": "5fa6a2bc9c81eb50fa2cb7f0e0079371d49f6999595ef51c9741740ab9036bdd",
+    "tests/test_command_standard_validator.py": "6db2a953631e3e68562ab4c881e9c9276ff0171b9e3899be8c85f8a96ce3e037",
+    "tests/test_commands_namespace_refactor.py": "85411a4cf801dbfad183e89d788350b91e4b14b80b26e79d5d6cb2a4728612d0",
+    "tests/test_config_file_loader.py": "828505069fb46b40bd97043eeeebab5e4aabe42cbeabd8726c6f3a4588526d3e",
+    "tests/test_config_overrides.py": "50ea50fb93a27785f4e3ff952efef3fde5e34142daa67965ae8cf1cdedfc194c",
+    "tests/test_daily_activity_sorting.py": "71e4df5643849cce0eacefd4aa67285ef25c72c4da34240e2cf128db469a2343",
+    "tests/test_database_aura_channel_history.py": "d51b0a21111c5f49a12ed85ab84eb8d7828db8fb0aac405ccda5327e5c4cb421",
+    "tests/test_embed_standards_validator.py": "bac7a574d15467deaf2a166d1f47fcd81c5c1c0ad29f9d5196ecec713764ec64",
+    "tests/test_embed_status_placeholders_registry.py": "376a7b10b64a0ed237320385e97c013b48d5f5ad6dab5fa0a2f4897608f57fe3",
+    "tests/test_entitlements.py": "0884075ded66bf53321e01e8ef8b46a0a76ef10534effdfc01c741d4901a8d6d",
+    "tests/test_greetings_copy_service.py": "b38aa1ec38f09db428d60f91a47fef53f6a8289f9860ce1218bd2313011a1d94",
+    "tests/test_inactivity_activity_recovery.py": "07cf26ec8e7ae43af587948566b88562bc2d1612ab25ecd7baee97b2b7a873f5",
+    "tests/test_qna_session_store.py": "55367c29151ca07b75b3927fe463b49945b9f5ddc954b32d124a43957bf70e3f",
+    "tests/test_resoconto_riassunto_source_regressions.py": "5213e6cad9b067c48da69e1cbedd2fb45299ddb99e40eb2e824f6ae3b9fbdad1",
+    "tests/test_scheduler_utils.py": "9fea909c6b6f78e37417e452c1e5c1ca2cbf3e439ef461d40fadfd60e96ef891",
+    "tests/test_settings_paths_docs.py": "56edb5c89f8da9fa494ca23eec8975cffd579cae60ca5b30940bb5ec5987876d",
+    "tests/test_standardized_raw_responses_repo.py": "ccc9bf01d5c0d6b485892e3e9beb13d2f4a40243177567ea41e5b5670b2dca6d",
+    "tests/test_summary_footer_semantics.py": "967fe2d9b40eac65136cb53e59215c06e41f890ad87d662a309208424d00ad00",
+    "tests/test_summary_schedule_dst.py": "780a90f5fed8131941b4ef8b4b6dddacbfaf0854bb024b0baa2e3e279cb265ea",
+    "tests/test_validate_architecture_residues.py": "0c7fad95c97639a266fc138fbe0cf26e216ec9f4106bc18ae5aea24c57ceeef1",
+    "tests/test_validate_project_layout.py": "c6a24899f99422cb22569c7992caf3aee4def898fab923eefd6853fc6cac1a91"
+  },
+  "schema": 1
+}
