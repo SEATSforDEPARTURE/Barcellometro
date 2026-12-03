@@ -134,7 +134,11 @@ def test_deploy_gate_and_publish(tmp_path, monkeypatch):
         bm.deploy(repo, "dev7.4", args)
     assert bm.git(repo, "rev-parse", "HEAD").strip() == base
     assert bm.git(remote, "rev-parse", "dev7.4").strip() == base
-    assert patch.exists()
+    failed = repo / "BM_patches/failed/change.zip"
+    assert not patch.exists() and failed.is_file()
+    assert bm.pick_patch(repo, None) is None
+    # An explicit retry is possible, but never implicit.
+    failed.rename(patch)
     monkeypatch.setattr(bm, "test_candidate", lambda *a: None)
     bm.deploy(repo, "dev7.4", args)
     assert (repo / "README.md").read_text() == "candidate\n"
@@ -166,7 +170,8 @@ def test_push_failure_rolls_back_local_before_start(tmp_path, monkeypatch):
     assert bm.git(repo, "rev-parse", "HEAD").strip() == base
     assert bm.git(remote, "rev-parse", "dev7.4").strip() == base
     assert (repo / "README.md").read_text() == "base\n"
-    assert patch.exists()
+    assert not patch.exists()
+    assert (repo / "BM_patches/failed/change.zip").is_file()
     assert bm.git(repo, "status", "--porcelain") == ""
 
 
@@ -568,7 +573,8 @@ def test_services_stop_before_updates_and_restore_initial_state(tmp_path, monkey
         assert running == initial
         assert bm.git(repo, 'rev-parse', 'HEAD').strip() == base
         assert bm.git(remote, 'rev-parse', 'dev7.4').strip() == base
-        assert patch.exists()
+        assert not patch.exists()
+        assert (repo / "BM_patches/failed/change.zip").is_file()
         assert events[-1] == 'start'
         if failure == 'stop':
             assert events == ['stop', 'start']
@@ -805,7 +811,9 @@ esac
         assert result.returncode == 1, result.stdout + result.stderr
         assert bm.git(repo, 'rev-parse', 'HEAD').strip() == base
         assert bm.git(remote, 'rev-parse', 'dev7.4').strip() == base
-        assert patch.is_file()
+        assert not patch.exists()
+        assert (repo / "BM_patches/failed/change.zip").is_file()
+        assert "Patch fallita archiviata" in log
         assert events.read_text().splitlines() == ['stop', 'start']
         assert active_file.read_text().splitlines() == [bm.UNITS[0]]
         assert 'Esito deploy: FALLITO' in log
@@ -827,3 +835,79 @@ esac
         assert events.read_text() == ''
     assert bm.git(repo, 'status', '--porcelain') == ''
     assert bm.git(repo, 'worktree', 'list').count('\n') == 1
+
+
+@pytest.mark.parametrize("published", [False, True])
+def test_patch_archive_collision_preserves_all_zips(tmp_path, monkeypatch, published):
+    repo = tmp_path / "repo"
+    init(repo)
+    folder = repo / "BM_patches" / ("applied" if published else "failed")
+    monkeypatch.setattr(bm, "stamp", lambda: "fixed")
+    (folder / "change.zip").write_bytes(b"first")
+    (folder / "fixed-change.zip").write_bytes(b"second")
+    patch = make_zip(repo / "BM_patches/change.zip", {"README.md": "new"})
+    original = patch.read_bytes()
+    destination = bm.archive_patch(repo, patch, published=published)
+    assert destination == folder / "fixed-1-change.zip"
+    assert destination.read_bytes() == original
+    assert (folder / "change.zip").read_bytes() == b"first"
+    assert (folder / "fixed-change.zip").read_bytes() == b"second"
+    assert not patch.exists() and bm.pick_patch(repo, None) is None
+
+
+@pytest.mark.parametrize("failure", ["invalid_patch", "rollback", "healthcheck", "preflight", "archive_error"])
+def test_patch_archive_deploy_outcomes(tmp_path, monkeypatch, capsys, failure):
+    monkeypatch.setenv("BM_DISK_RESERVE_MB", "0")
+    repo = tmp_path / "repo"
+    base = init(repo)
+    remote = tmp_path / "remote.git"
+    bm.run(["git", "init", "--bare", remote])
+    bm.git(repo, "remote", "add", "origin", str(remote))
+    bm.git(repo, "push", "-u", "origin", "dev7.4")
+    patch = make_zip(repo / "BM_patches/change.zip", {"README.md": "candidate\n"})
+    original = patch.read_bytes()
+    other = make_zip(repo / "BM_patches/other.zip", {"README.md": "other\n"})
+    running = {bm.UNITS[0]}
+    def service(action, units):
+        if action == "stop":
+            running.difference_update(units)
+        elif failure != "rollback":
+            running.update(units)
+    def test(*args):
+        if failure in ("rollback", "archive_error"):
+            raise RuntimeError("test gate")
+    monkeypatch.setattr(bm, "active", lambda u: u in running)
+    monkeypatch.setattr(bm, "healthy", lambda u: u in running and failure != "healthcheck")
+    monkeypatch.setattr(bm, "service", service)
+    monkeypatch.setattr(bm, "memory_guard", lambda *a: None)
+    monkeypatch.setattr(bm, "test_candidate", test)
+    monkeypatch.setattr(bm, "full_snapshot", lambda *a: None)
+    monkeypatch.setattr(bm.time, "sleep", lambda *a: None)
+    if failure == "invalid_patch":
+        patch.write_bytes(b"not a ZIP")
+        original = patch.read_bytes()
+    elif failure == "preflight":
+        (repo / "README.md").write_text("dirty")
+    elif failure == "archive_error":
+        def archive(*args, **kwargs):
+            raise OSError("archive unavailable")
+        monkeypatch.setattr(bm, "archive_patch", archive)
+    with pytest.raises(Exception) as caught:
+        bm.deploy(repo, "dev7.4", SimpleNamespace(patch=patch.name, start=False))
+    assert other.is_file()
+    if failure == "healthcheck":
+        assert (repo / "BM_patches/applied/change.zip").read_bytes() == original
+        assert bm.git(repo, "rev-parse", "HEAD").strip() != base
+        assert not patch.exists()
+    elif failure in ("preflight", "archive_error"):
+        assert patch.read_bytes() == original
+        assert not list((repo / "BM_patches/failed").iterdir())
+        if failure == "archive_error":
+            assert str(caught.value) == "test gate"
+            assert "Archiviazione patch non riuscita" in capsys.readouterr().out
+    else:
+        assert (repo / "BM_patches/failed/change.zip").read_bytes() == original
+        assert not patch.exists()
+        assert bm.git(repo, "rev-parse", "HEAD").strip() == base
+        if failure == "rollback":
+            assert "Ripristino servizi incompleto" in str(caught.value)

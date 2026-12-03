@@ -711,6 +711,26 @@ def pick_patch(root, explicit):
     return paths[0] if paths else None
 
 
+def archive_patch(root, patch, *, published):
+    """Move only the selected ZIP, under the supervisor's deploy lock."""
+    folder = root / "BM_patches" / ("applied" if published else "failed")
+    if folder.is_symlink() or not folder.is_dir():
+        raise RuntimeError(f"Directory archivio patch non sicura: {folder}")
+    if patch.parent != root / "BM_patches" or patch.is_symlink() or not patch.is_file():
+        raise RuntimeError(f"Patch selezionata non più disponibile o non regolare: {patch}")
+    destination = folder / patch.name
+    if destination.exists() or destination.is_symlink():
+        prefix = stamp()
+        destination = folder / f"{prefix}-{patch.name}"
+        n = 1
+        while destination.exists() or destination.is_symlink():
+            destination = folder / f"{prefix}-{n}-{patch.name}"
+            n += 1
+    patch.rename(destination)
+    say(f"{'📦 Patch applicata' if published else '📁 Patch fallita archiviata'}: {destination}")
+    return destination
+
+
 def complete_candidate(root, branch, candidate, temporary, patch, old, remote, checkpoint):
     """Protocol v1 continuation: only candidate testing/publication, never reacquire lock."""
     section("🧹 PREPARAZIONE MEMORIA TEST")
@@ -932,29 +952,36 @@ def deploy(root, branch, args, *, lock_fd=None):
                         raise
                     say(f"⚠️ Pulizia worktree dopo pubblicazione non riuscita: {exc}")
     except BaseException:
-        if stopped and not published:
-            section("♻️ RIPRISTINO SERVICE / REPOSITORY")
-            head = git(root, "rev-parse", "HEAD").strip()
-            if head == new and new != old:
-                git(root, "reset", "--keep", old, capture=False)
-            if git(root, "rev-parse", "HEAD").strip() != old or git(root, "status", "--porcelain").strip():
-                raise RuntimeError("Rollback non verificato: servizi lasciati fermi")
-            # Never start previously stopped services because of --start on a failed deploy.
-            service("start", initial)
-            if not all(healthy(u) for u in initial):
-                raise RuntimeError("Ripristino servizi incompleto: controllare journalctl")
-            if new != old and head == new:
-                with contextlib.suppress(Exception):
-                    code_snapshot(root, branch)
-            say("✅ Versione precedente e stato iniziale dei servizi ripristinati")
+        try:
+            if stopped and not published:
+                section("♻️ RIPRISTINO SERVICE / REPOSITORY")
+                head = git(root, "rev-parse", "HEAD").strip()
+                if head == new and new != old:
+                    git(root, "reset", "--keep", old, capture=False)
+                if git(root, "rev-parse", "HEAD").strip() != old or git(root, "status", "--porcelain").strip():
+                    raise RuntimeError("Rollback non verificato: servizi lasciati fermi")
+                # Never start previously stopped services because of --start on a failed deploy.
+                service("start", initial)
+                if not all(healthy(u) for u in initial):
+                    raise RuntimeError("Ripristino servizi incompleto: controllare journalctl")
+                if new != old and head == new:
+                    with contextlib.suppress(Exception):
+                        code_snapshot(root, branch)
+                say("✅ Versione precedente e stato iniziale dei servizi ripristinati")
+        finally:
+            # Supervisor owns the ZIP and lock, including when the candidate
+            # failed via self-reexec or rollback itself failed. Do not mask the
+            # original deployment error if the archive cannot be moved.
+            if patch:
+                try:
+                    archive_patch(root, patch, published=published)
+                except Exception as exc:
+                    say(f"⚠️ Archiviazione patch non riuscita: {exc}; verificare {patch}")
         raise
     # A published candidate may have migrations: never auto-revert after starting it.
     try:
         if patch:
-            destination = root / "BM_patches/applied" / patch.name
-            if destination.exists():
-                destination = destination.with_name(f"{stamp()}-{patch.name}")
-            patch.rename(destination)
+            archive_patch(root, patch, published=True)
     finally:
         section("▶️ START SERVICE")
         say(", ".join(desired) or "Servizi lasciati spenti")
