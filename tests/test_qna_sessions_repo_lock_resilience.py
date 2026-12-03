@@ -19,7 +19,6 @@ sys.modules.setdefault("httpx", httpx_stub)
 
 pytest.importorskip("aiosqlite")
 
-import sqlite3
 from unittest.mock import AsyncMock, Mock
 
 from app.services.qna_sessions_repo import QnaSessionsRepo
@@ -28,12 +27,16 @@ from app.services.triggers_service import TriggerEngineService
 
 class RetryingDatabaseLayer:
     def __init__(self) -> None:
-        self.execute = AsyncMock(return_value=None)
+        self.delete_expired_qna_followups = AsyncMock(return_value=0)
+
+
+class PostgresLockFailure(Exception):
+    sqlstate = '55P03'
 
 
 class AlwaysLockedDB:
-    async def execute(self, query, params=()):
-        raise sqlite3.OperationalError("database is locked")
+    async def delete_expired_qna_followups(self, now_iso):
+        raise PostgresLockFailure("lock not available")
 
 
 async def _flush_tasks() -> None:
@@ -48,9 +51,8 @@ def test_delete_expired_sessions_uses_database_layer_and_does_not_propagate_tran
 
         await repo.delete_expired_sessions()
 
-        assert db.execute.await_count == 1
-        query = db.execute.await_args.args[0].lower()
-        assert "delete from qna_followup_sessions" in query
+        db.delete_expired_qna_followups.assert_awaited_once()
+        assert db.delete_expired_qna_followups.await_args.args[0]
 
     asyncio.run(_scenario())
 

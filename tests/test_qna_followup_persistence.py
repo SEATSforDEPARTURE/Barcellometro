@@ -71,6 +71,16 @@ class FakeDatabaseService:
             return None
         return row
 
+    async def delete_expired_qna_followups(self, now_iso):
+        await self.execute("DELETE FROM qna_followup_sessions WHERE expires_at <= %s", (now_iso,))
+
+    async def upsert_qna_followup(self, **fields):
+        keys = ("anchor_message_id", "guild_id", "channel_id", "user_id", "scope", "history_json", "model_name", "created_at", "updated_at", "expires_at")
+        await self.execute("INSERT INTO qna_followup_sessions", tuple(fields[key] for key in keys))
+
+    async def fetch_qna_followup(self, anchor_message_id, now_iso):
+        return await self.fetchone("SELECT anchor_message_id, guild_id, channel_id FROM qna_followup_sessions", (anchor_message_id, now_iso))
+
 
 def test_qna_followup_repo_ttl_is_7_days_and_refreshes() -> None:
     async def _scenario() -> None:

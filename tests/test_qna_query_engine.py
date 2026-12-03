@@ -186,7 +186,7 @@ def test_resolve_target_user_prefers_exact_match_over_substring() -> None:
         guild = SimpleNamespace(members=[member_sub, member_exact], get_member=lambda _: None)
         source = SimpleNamespace(guild=guild)
         db = Mock()
-        db.fetchall = AsyncMock(return_value=[])
+        db.list_member_display_names = AsyncMock(return_value=[])
         engine = QnaQueryEngine(database=db, ai_service=Mock(), barcello=Mock())
 
         user_id, user_name = await engine._resolve_target_user("lela", "di che ha parlato lela ieri?", "1", source)

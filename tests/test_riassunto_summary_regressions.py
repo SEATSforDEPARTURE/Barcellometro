@@ -63,6 +63,12 @@ class _FakeDatabase:
     async def fetchall(self, _query: str, _params: tuple[str, ...]):
         return []
 
+    async def delete_setting(self, key: str):
+        await self.execute("DELETE FROM settings WHERE key = %s", (key,))
+
+    async def list_settings_by_prefix(self, prefix: str):
+        return await self.fetchall("SELECT key, value FROM settings WHERE key LIKE %s ORDER BY key", (prefix + "%",))
+
 
 class _PrimaryRefDb:
     def __init__(self, *, existing: set[str] | None = None, nearest: str | None = None) -> None:

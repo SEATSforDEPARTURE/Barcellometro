@@ -71,7 +71,7 @@ def test_uncertain_provider_failure_is_not_replayed():
 
 def test_provider_failure_circuit_does_not_block_manual_calls():
     async def run():
-        guard = AutomaticProviderGuard(None)
+        guard = AutomaticProviderGuard(Mock(claim_automatic_ai_attempt=AsyncMock(return_value=True)))
         invoke = AsyncMock(side_effect=TimeoutError())
         for i in range(3):
             with automatic_ai_scope('slot', i):
@@ -155,7 +155,7 @@ def test_guard_budget_and_concurrency(monkeypatch):
     from app.services import automatic_ai
     monkeypatch.setattr(automatic_ai, 'MAX_PROVIDER_ATTEMPTS', 3)
     async def run():
-        guard=AutomaticProviderGuard(None)
+        guard=AutomaticProviderGuard(Mock(claim_automatic_ai_attempt=AsyncMock(return_value=True)))
         running=peak=0
         async def invoke():
             nonlocal running,peak
@@ -240,3 +240,24 @@ def test_concurrent_claim_cannot_invoke_after_sibling_database_failure():
         finally:
             db.conn.close()
     asyncio.run(run())
+
+
+def test_automatic_provider_without_repository_cannot_bypass_persistence():
+    async def run():
+        invoke = AsyncMock(return_value='manual')
+        guard = AutomaticProviderGuard(None)
+        with automatic_ai_scope('slot'):
+            with pytest.raises(AutomaticAiBlocked):
+                await guard.run('ollama', 'm', 'text', 'p', invoke)
+        invoke.assert_not_awaited()
+        assert await guard.run('ollama', 'm', 'text', 'p', invoke) == 'manual'
+    asyncio.run(run())
+
+
+def test_climate_automatic_without_repository_uses_local_analysis():
+    ai = fake_ai()
+    result, models = asyncio.run(ClimateAnalysisService(ai).analyze_window(
+        rows=[{'message_id': '1', 'content': 'grazie'}], automatic_scope=('g', 'c')))
+    assert not result['ai_used'] and models == []
+    ai.ask_for_task_with_validator.assert_not_awaited()
+    ai.ask_for_task.assert_not_awaited()

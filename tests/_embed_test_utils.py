@@ -37,6 +37,9 @@ class SettingsDatabaseStub:
             if not prefix or key.startswith(prefix)
         ]
 
+    async def list_settings_by_prefix(self, prefix: str):
+        return await self.fetchall("SELECT key, value FROM settings WHERE key LIKE %s ORDER BY key", (prefix + "%",))
+
 
 class ResponseStub:
     def __init__(self) -> None:

@@ -87,7 +87,7 @@ def test_multi_day_moment_cleanup_removes_time_of_day_hooks() -> None:
 
 def test_update_schedule_can_clear_recurrence_and_keep_publish_at() -> None:
     pytest.importorskip("aiosqlite")
-    from app.services.database import DatabaseService
+    from tests._legacy_service_fixture import LegacyServiceFixture as DatabaseService
 
     async def _run() -> None:
         db = DatabaseService(":memory:")
@@ -130,7 +130,7 @@ def test_update_schedule_can_clear_recurrence_and_keep_publish_at() -> None:
 
 def test_channel_summary_schedule_persists_embed_section() -> None:
     pytest.importorskip("aiosqlite")
-    from app.services.database import DatabaseService
+    from tests._legacy_service_fixture import LegacyServiceFixture as DatabaseService
 
     async def _run() -> None:
         db = DatabaseService(":memory:")
@@ -193,7 +193,7 @@ def test_channel_summary_schedule_persists_embed_section() -> None:
 
 def test_schedule_channel_scope_for_status_edit_delete_clear() -> None:
     pytest.importorskip("aiosqlite")
-    from app.services.database import DatabaseService
+    from tests._legacy_service_fixture import LegacyServiceFixture as DatabaseService
 
     async def _run() -> None:
         db = DatabaseService(":memory:")

@@ -13,7 +13,7 @@ from tests._sqlite_stub import ensure_sqlite_stub
 
 ensure_sqlite_stub()
 
-from app.services.database import DatabaseService
+from tests._legacy_service_fixture import LegacyServiceFixture as DatabaseService
 
 
 @pytest.fixture

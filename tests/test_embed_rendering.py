@@ -33,6 +33,9 @@ class _FakeDatabase:
             if not prefix or key.startswith(prefix)
         ]
 
+    async def list_settings_by_prefix(self, prefix: str):
+        return await self.fetchall("SELECT key, value FROM settings WHERE key LIKE %s ORDER BY key", (prefix + "%",))
+
 
 def test_finalize_embeds_rendering_supports_from_dict_payload_embeds() -> None:
     async def _run() -> None:

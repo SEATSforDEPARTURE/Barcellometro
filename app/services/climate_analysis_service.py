@@ -248,10 +248,6 @@ class ClimateAnalysisService:
 
     async def _classify_automatic(self, scope, message_id, **kwargs):
         """One attempt for the same message version and micro-context, across restarts."""
-        from app.services.database_runtime import is_postgres
-        if not is_postgres(self._database):
-            result = await self.classify_with_ai(**kwargs)
-            return result, self._models() if result else []
         if self._ai is None or not self._ai.is_enabled():
             return None, []
         # Do not let a shifting evaluation timestamp change the identity.

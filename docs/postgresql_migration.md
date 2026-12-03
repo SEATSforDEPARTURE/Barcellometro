@@ -607,3 +607,21 @@ still use it when locating the retained SQLite source. Existing compatibility
 branches and exception handling for legacy unit tests are retained, as are the
 legacy repository and aiosqlite test dependency. No data, DDL, service settings
 or production configuration files are modified.
+
+
+### BM-0021 — Native service calls only
+
+All application services/plugins now use the named repository API rather than
+issuing their own SQLite queries or branching on the concrete database class.
+Only the startup boundary checks the repository type. Scheduled publication
+claims, AI attempts and campaign finalization always take the durable native path;
+missing repository methods are errors, never permission to bypass persistence.
+Runtime lock/unique-constraint handling recognizes PostgreSQL SQLSTATE only.
+
+The legacy repository is still retained as a frozen historical test reference.
+`tests/_legacy_service_fixture.py` adapts a small allowlist of native query
+endpoints for existing SQLite integration fixtures only; it is not imported by
+the application, and is not a substitute for the real PostgreSQL deploy gate.
+The next cleanup stage converts the remaining historical tests before removing
+the legacy repository and third-party aiosqlite dependency. Keep the migration
+archives and recovery tooling; BM-0021 neither deletes nor rewrites databases.

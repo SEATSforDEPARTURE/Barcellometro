@@ -30,6 +30,9 @@ class _FooterDb:
     async def fetchall(self, _query: str, _params: tuple[str, ...]):
         return []
 
+    async def list_settings_by_prefix(self, prefix: str):
+        return await self.fetchall("SELECT key, value FROM settings WHERE key LIKE %s ORDER BY key", (prefix + "%",))
+
     async def upsert_campaign_content_message(self, **kwargs) -> None:
         self.saved_messages.append(kwargs)
 

@@ -5,7 +5,6 @@ Tools can instantiate an explicit repository for isolated tests.
 """
 from __future__ import annotations
 
-import sqlite3
 from typing import Any
 
 from app.core.database_config import DatabaseConfig
@@ -64,16 +63,12 @@ async def initialize_runtime_database(database: Any) -> None:
 
 def is_database_contention(exc: BaseException) -> bool:
     """Classify temporary lock conflicts only; never hide other DB errors."""
-    if isinstance(exc, sqlite3.OperationalError):
-        return 'database is locked' in str(exc).lower()
     return getattr(exc, 'sqlstate', None) in {'55P03', '40001', '40P01'}
 
 
 def is_integrity_error(exc: BaseException) -> bool:
     # Voice startup may reconcile an existing active session. Do not mask
     # unrelated PostgreSQL constraints or connection failures.
-    if isinstance(exc, sqlite3.IntegrityError):
-        return True
     return (getattr(exc, 'sqlstate', None) == '23505'
             and getattr(getattr(exc, 'diag', None), 'constraint_name', None)
             in {'uniq_active_voice_session_per_channel', 'voice_sessions_voice_session_id_key'})

@@ -70,13 +70,13 @@ def test_database_error_classification_is_narrow():
         def __init__(self, state, constraint=None):
             self.sqlstate = state
             self.diag = SimpleNamespace(constraint_name=constraint)
-    assert is_database_contention(sqlite3.OperationalError('database is locked'))
+    assert not is_database_contention(sqlite3.OperationalError('database is locked'))
     assert not is_database_contention(sqlite3.OperationalError('no such table'))
     for state in ('55P03', '40001', '40P01'):
         assert is_database_contention(Failure(state))
     for state in ('08006', '42P01', '57014', '23505'):
         assert not is_database_contention(Failure(state))
-    assert is_integrity_error(sqlite3.IntegrityError())
+    assert not is_integrity_error(sqlite3.IntegrityError())
     assert is_integrity_error(Failure('23505', 'uniq_active_voice_session_per_channel'))
     assert is_integrity_error(Failure('23505', 'voice_sessions_voice_session_id_key'))
     assert not is_integrity_error(Failure('23505', 'unrelated_constraint'))

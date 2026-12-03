@@ -83,24 +83,21 @@ class AutomaticProviderGuard:
                 raise AutomaticProviderCoolingDown('automatic AI provider cooling down')
             if until:
                 self._failures.pop(target, None)
-            # Runtime PostgreSQL must commit the attempt BEFORE contacting AI.
-            # SQLite compatibility tests retain the in-process scope guard.
-            from app.services.database_runtime import is_postgres
-            if is_postgres(self.database):
-                try:
-                    won = await self.database.claim_automatic_ai_attempt(key, 'attempted', GUARD_TTL)
-                except Exception as exc:
-                    scope.blocked = True
-                    logger.warning('automatic AI blocked: cannot persist attempt (%s)', type(exc).__name__)
-                    raise AutomaticAiBlocked('automatic AI persistence unavailable') from exc
-                if not won:
-                    logger.info("[AI-AUTO] duplicate blocked operation=%s", scope.key[:12])
-                    raise AutomaticAiBlocked('automatic AI attempt already persisted')
-                # Another concurrent claim in this operation may have failed
-                # while this one was awaiting the database. Keep the durable
-                # marker but do not start an external effect after that denial.
-                if scope.blocked:
-                    raise AutomaticAiBlocked('automatic AI operation blocked during claim')
+            # Commit the attempt BEFORE contacting AI. No backend bypass.
+            try:
+                won = await self.database.claim_automatic_ai_attempt(key, 'attempted', GUARD_TTL)
+            except Exception as exc:
+                scope.blocked = True
+                logger.warning('automatic AI blocked: cannot persist attempt (%s)', type(exc).__name__)
+                raise AutomaticAiBlocked('automatic AI persistence unavailable') from exc
+            if not won:
+                logger.info("[AI-AUTO] duplicate blocked operation=%s", scope.key[:12])
+                raise AutomaticAiBlocked('automatic AI attempt already persisted')
+            # Another concurrent claim in this operation may have failed
+            # while this one was awaiting the database. Keep the durable
+            # marker but do not start an external effect after that denial.
+            if scope.blocked:
+                raise AutomaticAiBlocked('automatic AI operation blocked during claim')
             logger.info("[AI-AUTO] admitted provider=%s model=%s mode=%s operation=%s", provider, model, mode, scope.key[:12])
             try:
                 result = await invoke()

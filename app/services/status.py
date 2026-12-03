@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from typing import Any
 
-from app.services.database_runtime import is_postgres
 from app.services.postgres_repository import PostgresRepository
 
 
@@ -19,7 +18,7 @@ class StatusService:
 
     async def general_status(self) -> dict[str, Any]:
         return {
-            "db_path": "PostgreSQL / barcellometro" if is_postgres(self._database) else self._database.db_path,
+            "db_path": "PostgreSQL / barcellometro",
             "retention_days": int((await self._database.get_setting("retention_days")) or 0),
             "enabled_channels": await self._database.count_enabled_channels(),
             "users_count": await self._database.count_table("users"),

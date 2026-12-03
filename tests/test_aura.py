@@ -5,7 +5,7 @@ from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
 from app.services.aura import ArchetypeAnalyzerService, AuraAggregationJob, AuraEligibilityService, AuraMissionService, AuraScoringService, build_discord_jump_link, compute_and_store_aura_result, load_aura_rule_definitions, load_aura_rules, normalize_text_for_matching, render_karma_bar, resolve_aura_reason_label
-from app.services.database import DatabaseService
+from tests._legacy_service_fixture import LegacyServiceFixture as DatabaseService
 from app.services.entitlements import EntitlementsService
 from app.services.barcello_window_defaults import resolve_default_window_minutes
 

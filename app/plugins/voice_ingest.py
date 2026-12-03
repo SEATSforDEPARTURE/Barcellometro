@@ -15,7 +15,7 @@ from uuid import uuid4
 
 import discord
 
-from app.services.database_runtime import is_integrity_error, is_postgres
+from app.services.database_runtime import is_integrity_error
 from app.core.service_registry import ServiceRegistry
 from app.services.ingest import EventEnvelope, IngestService
 
@@ -960,24 +960,12 @@ def setup(registry: ServiceRegistry) -> None:
         nonlocal worker_task
         nonlocal controller_registered
         nonlocal enforcer_task
-        if is_postgres(database):
-            before = {"c": await database.count_open_voice_sessions()}
-        else:
-            before = await database.fetchone(
-                "SELECT COUNT(*) AS c FROM voice_sessions WHERE ended_ts IS NULL",
-                (),
-            )
+        before = {"c": await database.count_open_voice_sessions()}
         closed_count = await database.close_open_voice_sessions(
             ended_ts=_now_iso(),
             source=None,
         )
-        if is_postgres(database):
-            after = {"c": await database.count_open_voice_sessions()}
-        else:
-            after = await database.fetchone(
-                "SELECT COUNT(*) AS c FROM voice_sessions WHERE ended_ts IS NULL",
-                (),
-            )
+        after = {"c": await database.count_open_voice_sessions()}
         logger.warning(
             "Voice sessions cleanup on startup: before=%s closed=%s after=%s",
             (before["c"] if before else None),

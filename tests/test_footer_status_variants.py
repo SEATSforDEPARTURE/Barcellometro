@@ -62,6 +62,9 @@ class _FooterDb:
         rows = [{"key": key, "value": value} for key, value in sorted(self.settings.items()) if key.startswith(prefix)]
         return rows
 
+    async def list_settings_by_prefix(self, prefix: str):
+        return await self.fetchall("SELECT key, value FROM settings WHERE key LIKE %s ORDER BY key", (prefix + "%",))
+
 
 
 def _build_footer_service() -> FooterService:

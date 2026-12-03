@@ -29,7 +29,7 @@ pytest.importorskip("aiosqlite")
 
 from app.plugins.commands_modular.triggers import register_triggers
 import app.plugins.commands_modular.triggers as trigger_commands_module
-from app.services.database import DatabaseService
+from tests._legacy_service_fixture import LegacyServiceFixture as DatabaseService
 from app.services.ingest import EventEnvelope
 from app.services.triggers_service import TriggerEngineService
 import app.services.triggers_service as triggers_module

@@ -47,7 +47,11 @@ class _FakeBot:
 def _base_service(prev_state: dict, status: dict, *, cfg: dict | None = None, ai_service: Mock | None = None):
     database = Mock()
     database.get_trigger_enabled = AsyncMock(return_value=True)
-    database.fetchone = AsyncMock(side_effect=[{"count": 25}, {"count": 25}])
+    database.get_cache = AsyncMock(return_value=None)
+    database.claim_automatic_ai_attempt = AsyncMock(return_value=True)
+    database.complete_automatic_ai_attempt = AsyncMock(return_value=True)
+    database.recent_barcello_activity = AsyncMock(return_value={"count": 0, "authors": 0, "last_message_ts": ""})
+    database.count_nonbot_channel_messages = AsyncMock(side_effect=[25, 25])
     database.get_barcello_trigger_state = AsyncMock(return_value=prev_state)
     database.update_barcello_candidate_state = AsyncMock()
     database.update_barcello_recovery_state = AsyncMock()
@@ -419,7 +423,7 @@ def test_compute_barcello_severity_thresholds() -> None:
 
 def test_recovery_type_active_trend_contains_migliorando_and_no_passive_phrase() -> None:
     service, db, channel, _ai = _base_service({"last_color": "GIALLO", "last_score": 45}, {"color": "VERDE", "score": 75})
-    db.fetchone = AsyncMock(side_effect=[{"count": 18}, {"count": 20}])
+    db.count_nonbot_channel_messages = AsyncMock(side_effect=[18, 20])
     out = asyncio.run(service.run_barcello_trigger_now("1", "2", force_publish=True))
     assert out["notified"] is True
     trend_field = next(field for field in channel.sent[0].fields if "TREND" in str(field.name or ""))
@@ -430,7 +434,7 @@ def test_recovery_type_active_trend_contains_migliorando_and_no_passive_phrase()
 
 def test_recovery_type_passive_trend_mentions_low_activity() -> None:
     service, db, channel, _ai = _base_service({"last_color": "GIALLO", "last_score": 45}, {"color": "VERDE", "score": 75})
-    db.fetchone = AsyncMock(side_effect=[{"count": 1}, {"count": 30}])
+    db.count_nonbot_channel_messages = AsyncMock(side_effect=[1, 30])
     out = asyncio.run(service.run_barcello_trigger_now("1", "2", force_publish=True))
     assert out["notified"] is True
     trend_field = next(field for field in channel.sent[0].fields if "TREND" in str(field.name or ""))
@@ -440,7 +444,7 @@ def test_recovery_type_passive_trend_mentions_low_activity() -> None:
 
 def test_recovery_description_is_bold_and_contextual() -> None:
     service, db, channel, _ai = _base_service({"last_color": "GIALLO", "last_score": 45}, {"color": "VERDE", "score": 75})
-    db.fetchone = AsyncMock(side_effect=[{"count": 2}, {"count": 25}])
+    db.count_nonbot_channel_messages = AsyncMock(side_effect=[2, 25])
     out = asyncio.run(service.run_barcello_trigger_now("1", "2", force_publish=True))
     assert out["notified"] is True
     description = str(channel.sent[0].description or "")
@@ -460,7 +464,7 @@ def test_state_change_description_uses_only_template_and_moves_dynamic_summary_t
         "templates": {"GIALLO->VERDE": "Template transizione dal JSON."},
     }
     service, db, channel, _ai = _base_service({"last_color": "GIALLO", "last_score": 45}, {"color": "VERDE", "score": 78}, cfg=cfg)
-    db.fetchone = AsyncMock(side_effect=[{"count": 20}, {"count": 22}])
+    db.count_nonbot_channel_messages = AsyncMock(side_effect=[20, 22])
 
     out = asyncio.run(service.run_barcello_trigger_now("1", "2", force_publish=True))
 

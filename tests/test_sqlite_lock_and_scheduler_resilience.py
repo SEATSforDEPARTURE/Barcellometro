@@ -1,5 +1,4 @@
 import asyncio
-import sqlite3
 import pytest
 import sys
 from datetime import datetime, timezone
@@ -103,8 +102,7 @@ class _PostgresFailure(Exception):
         self.sqlstate = sqlstate
 
 
-@pytest.mark.parametrize('error', [sqlite3.OperationalError('database is locked'),
-    _PostgresFailure('55P03'), _PostgresFailure('40001'), _PostgresFailure('40P01')])
+@pytest.mark.parametrize('error', [_PostgresFailure('55P03'), _PostgresFailure('40001'), _PostgresFailure('40P01')])
 def test_ensure_channel_record_lock_does_not_break_event(error) -> None:
     async def _run() -> None:
         database = SimpleNamespace(
@@ -202,13 +200,13 @@ def test_retention_prunes_in_batches() -> None:
     asyncio.run(_run())
 
 
-@pytest.mark.parametrize('error', [sqlite3.OperationalError('database is locked'), _PostgresFailure('55P03')])
+@pytest.mark.parametrize('error', [_PostgresFailure('55P03'), _PostgresFailure('40P01')])
 def test_footer_persistence_lock_is_best_effort(error) -> None:
     async def _run() -> None:
         db = SimpleNamespace(
             get_setting=AsyncMock(return_value=None),
             set_setting=AsyncMock(),
-            fetchall=AsyncMock(return_value=[]),
+            list_settings_by_prefix=AsyncMock(return_value=[]),
         )
         service = FooterService(db)
         service.record_service_footer_profile = AsyncMock(side_effect=error)
@@ -223,7 +221,7 @@ def test_footer_persistence_lock_is_best_effort(error) -> None:
     asyncio.run(_run())
 
 
-def test_ai_prompt_slot_cache_avoids_duplicate_openai_calls_on_retry_and_updates_next_run() -> None:
+def test_ai_prompt_slot_claim_avoids_duplicate_openai_calls_after_send_failure() -> None:
     async def _run() -> None:
         async def _get_setting(key: str) -> str | None:
             values = {
@@ -237,7 +235,8 @@ def test_ai_prompt_slot_cache_avoids_duplicate_openai_calls_on_retry_and_updates
             return values.get(key)
 
         db = SimpleNamespace(
-            update_campaign_next_run=AsyncMock(),
+            compare_and_swap_publication=AsyncMock(side_effect=[True, False]),
+            update_campaign_next_run=AsyncMock(side_effect=AssertionError("non-atomic retry")),
             get_trigger_enabled=AsyncMock(return_value=True),
             insert_send_log=AsyncMock(),
             get_setting=AsyncMock(side_effect=_get_setting),
@@ -269,7 +268,8 @@ def test_ai_prompt_slot_cache_avoids_duplicate_openai_calls_on_retry_and_updates
             "interval_minutes": 10,
             "jitter_seconds": 0,
             "only_if_idle_minutes": 0,
-            "next_run_at": "2024-01-01T00:00:00+00:00",
+            "next_run_at": datetime.now(timezone.utc).isoformat(),
+            "updated_at": datetime.now(timezone.utc).isoformat(),
             "embed_title": "x",
         }
         now = datetime.now(timezone.utc)
@@ -278,7 +278,8 @@ def test_ai_prompt_slot_cache_avoids_duplicate_openai_calls_on_retry_and_updates
         await scheduler._process_campaign(campaign, now)
 
         assert ai_service.ask_for_task_with_web.await_count == 1
-        assert db.update_campaign_next_run.await_count >= 2
+        assert db.compare_and_swap_publication.await_count == 2
+        db.update_campaign_next_run.assert_not_awaited()
         statuses = [call.kwargs["status"] for call in db.insert_send_log.await_args_list]
         assert "error" in statuses
 

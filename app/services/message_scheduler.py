@@ -17,7 +17,6 @@ from app.services.community_insights import CommunityInsightsService
 from app.services.postgres_repository import PostgresRepository
 from app.services.ai import AiService
 from app.services.automatic_ai import automatic_ai_scope, AutomaticAiBlocked
-from app.services.database_runtime import is_postgres
 from app.services.scheduler_utils import (
     ROME_TZ,
     calculate_initial_next_run,
@@ -284,43 +283,37 @@ class MessageSchedulerService:
             )
         )
         next_run_at = next_run_dt.isoformat()
-        native = is_postgres(self._database)
         channel_id = str(campaign.get("channel_id") or "unknown")
         claimed_at = now.isoformat()
 
         async def reserve(*, consume: bool) -> bool:
             nonlocal claimed_at, next_run_at
-            if native:
-                # Preserve quiet-hours/idle/cap deferral until external effects
-                # are about to begin. Once begun, a one-shot is disabled.
-                fresh_now = datetime.now(timezone.utc)
-                claimed_at = fresh_now.isoformat()
-                if consume:
-                    from app.services.scheduled_publications import LATE_SECONDS, advance
-                    due = _parse_iso(due_slot)
-                    if due is None or due > fresh_now:
-                        return False
-                    if due <= fresh_now - timedelta(seconds=LATE_SECONDS):
-                        await advance(self._database, "message_campaigns", campaign, fresh_now, reason="SKIP_EXPIRED")
-                        return False
-                if _parse_iso(next_run_at) <= fresh_now:
-                    next_run_at = (fresh_now + timedelta(minutes=ONE_SHOT_RETRY_MINUTES) if is_one_shot else
-                        calculate_next_wall_clock_run(now_utc=fresh_now, due_slot_iso=due_slot,
-                            interval_minutes=interval_minutes, jitter_seconds=int(campaign["jitter_seconds"]), tz=ROME_TZ)).isoformat()
-                if _parse_iso(next_run_at) <= fresh_now:
-                    # Autumn DST fold: guarantee a strictly future slot.
-                    from app.services.scheduled_publications import next_publication
-                    following_dt = next_publication("message_campaigns", campaign, fresh_now)
-                    if following_dt is None:
-                        raise ValueError("recurring campaign has no next publication")
-                    next_run_at = following_dt.isoformat()
-                following = None if consume and is_one_shot else next_run_at
-                return await self._database.compare_and_swap_publication(
-                    "message_campaigns", campaign, following, claimed_at)
-            await self._database.update_campaign_next_run(
-                guild_id=guild_id, campaign_id=campaign_id,
-                next_run_at=next_run_at, last_sent_at=None)
-            return True
+            # Preserve quiet-hours/idle/cap deferral until external effects
+            # are about to begin. Once begun, a one-shot is disabled.
+            fresh_now = datetime.now(timezone.utc)
+            claimed_at = fresh_now.isoformat()
+            if consume:
+                from app.services.scheduled_publications import LATE_SECONDS, advance
+                due = _parse_iso(due_slot)
+                if due is None or due > fresh_now:
+                    return False
+                if due <= fresh_now - timedelta(seconds=LATE_SECONDS):
+                    await advance(self._database, "message_campaigns", campaign, fresh_now, reason="SKIP_EXPIRED")
+                    return False
+            if _parse_iso(next_run_at) <= fresh_now:
+                next_run_at = (fresh_now + timedelta(minutes=ONE_SHOT_RETRY_MINUTES) if is_one_shot else
+                    calculate_next_wall_clock_run(now_utc=fresh_now, due_slot_iso=due_slot,
+                        interval_minutes=interval_minutes, jitter_seconds=int(campaign["jitter_seconds"]), tz=ROME_TZ)).isoformat()
+            if _parse_iso(next_run_at) <= fresh_now:
+                # Autumn DST fold: guarantee a strictly future slot.
+                from app.services.scheduled_publications import next_publication
+                following_dt = next_publication("message_campaigns", campaign, fresh_now)
+                if following_dt is None:
+                    raise ValueError("recurring campaign has no next publication")
+                next_run_at = following_dt.isoformat()
+            following = None if consume and is_one_shot else next_run_at
+            return await self._database.compare_and_swap_publication(
+                "message_campaigns", campaign, following, claimed_at)
 
         async def log_outcome(status, reason, error=None):
             await self._database.insert_send_log(
@@ -387,18 +380,8 @@ class MessageSchedulerService:
         # External send completed. A persistence failure is NOT a send failure.
         # Never schedule another attempt or overwrite the next slot here.
         sent_at = datetime.now(timezone.utc).isoformat()
-        if native:
-            await self._database.finish_claimed_message_campaign(campaign, claimed_at, sent_at,
-                delete=is_one_shot and campaign_type == "AI_PROMPT")
-        elif is_one_shot and campaign_type == "AI_PROMPT":
-            await self._database.soft_delete_message_campaign(guild_id, campaign_id)
-        elif is_one_shot:
-            await self._database.update_campaign_next_run(guild_id=guild_id, campaign_id=campaign_id,
-                next_run_at=sent_at, last_sent_at=sent_at)
-            await self._database.set_message_campaign_enabled(guild_id, campaign_id, False)
-        else:
-            await self._database.update_campaign_next_run(guild_id=guild_id, campaign_id=campaign_id,
-                next_run_at=next_run_at, last_sent_at=sent_at)
+        await self._database.finish_claimed_message_campaign(campaign, claimed_at, sent_at,
+            delete=is_one_shot and campaign_type == "AI_PROMPT")
         await log_outcome("sent", send_reason)
         if is_one_shot:
             self._ai_prompt_slot_cache = {key: value for key, value in self._ai_prompt_slot_cache.items() if key[0] != campaign_id}

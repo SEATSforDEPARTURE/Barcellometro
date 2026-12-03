@@ -3,7 +3,6 @@ from __future__ import annotations
 import discord
 from discord import app_commands
 
-from app.services.database_runtime import is_postgres
 from app.plugins.commands_modular.ctx import CommandContext
 from app.plugins.commands_modular.permissions import check_permission
 from app.services.ai_model_catalog import build_model_autocomplete_choices
@@ -127,11 +126,7 @@ async def _show_events_status(interaction: discord.Interaction, ctx: CommandCont
     channel = await _require_guild_channel(interaction, ctx)
     if channel is None:
         return
-    if is_postgres(ctx.database):
-        enabled = (await ctx.database.get_channel_enabled_value(str(channel.id))) == 1
-    else:
-        row = await ctx.database.fetchone("SELECT enabled FROM channels WHERE channel_id = ?", (str(channel.id),))
-        enabled = bool(row and int(row["enabled"] or 0) == 1)
+    enabled = (await ctx.database.get_channel_enabled_value(str(channel.id))) == 1
     await _send_legacy(
         interaction,
         ctx,

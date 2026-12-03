@@ -9,7 +9,7 @@ from collections.abc import Iterable
 
 import discord
 
-from app.services.database_runtime import is_database_contention, is_postgres
+from app.services.database_runtime import is_database_contention
 from app.services.postgres_repository import PostgresRepository
 from app.services.embed_public_service_keys import list_embed_service_aliases, resolve_public_embed_service_key
 from app.services.embed_status_placeholders import render_supported_placeholders
@@ -558,13 +558,7 @@ class AuthorService:
         return await self._get_prefixed_settings(AUTHOR_SERVICE_URL_PREFIX)
 
     async def _get_prefixed_settings(self, prefix: str) -> dict[str, str]:
-        if is_postgres(self._database):
-            rows = await self._database.list_settings_by_prefix(prefix)
-        else:
-            rows = await self._database.fetchall(
-                "SELECT key, value FROM settings WHERE key LIKE ? ORDER BY key",
-                (f"{prefix}%",),
-            )
+        rows = await self._database.list_settings_by_prefix(prefix)
         out: dict[str, str] = {}
         for row in rows:
             key = row["key"]
@@ -961,11 +955,7 @@ class AuthorService:
     async def _set_or_clear(self, key: str, value: str | None) -> None:
         cleaned = _clean(value)
         if not cleaned:
-            delete_setting = getattr(self._database, "delete_setting", None)
-            if callable(delete_setting):
-                await delete_setting(key)
-            else:
-                await self._database.execute("DELETE FROM settings WHERE key = ?", (key,))
+            await self._database.delete_setting(key)
             return
         await self._database.set_setting(key, cleaned)
 

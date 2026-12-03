@@ -629,6 +629,9 @@ def test_news_overview_uses_first_available_story_image_and_survives_without_ima
         async def fetchall(self, _query, _params):
             return []
 
+        async def list_settings_by_prefix(self, prefix: str):
+            return await self.fetchall("SELECT key, value FROM settings WHERE key LIKE %s ORDER BY key", (prefix + "%",))
+
     async def _run() -> None:
         service = EmbedImagesService(_Db())
         await service.apply(with_image[0], default_service_name="campagne_notizie")

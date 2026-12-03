@@ -49,3 +49,36 @@ def test_runtime_does_not_initialize_non_postgres_schema():
     with pytest.raises(RuntimeError, match='Non-PostgreSQL runtime'):
         asyncio.run(runtime.initialize_runtime_database(legacy))
     legacy.initialize_schema.assert_not_awaited()
+
+
+def test_application_services_do_not_dispatch_on_database_type_or_issue_raw_sql():
+    """SQL lives in the repository; scheduler and AI cannot bypass native claims."""
+    allowed = {
+        Path('app/services/database.py'),  # historical test/migration reference
+        Path('app/services/postgres_database.py'),
+        Path('app/services/postgres_repository.py'),
+        Path('app/services/postgres_schema_v1.py'),
+        Path('app/services/database_runtime.py'),  # startup identity checks
+    }
+    for path in Path('app').rglob('*.py'):
+        if path in allowed:
+            continue
+        for node in ast.walk(ast.parse(path.read_text(encoding='utf-8'))):
+            if isinstance(node, ast.ImportFrom):
+                assert node.module not in {'sqlite3', 'aiosqlite', 'tests._legacy_service_fixture'}, path
+                assert all(alias.name != 'is_postgres' for alias in node.names), path
+            if isinstance(node, ast.Import):
+                assert not any(alias.name in {'sqlite3', 'aiosqlite', 'tests._legacy_service_fixture'} for alias in node.names), path
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
+                assert node.func.attr not in {'fetchone', 'fetchall', 'execute'}, (path, node.lineno)
+            if isinstance(node, ast.Attribute):
+                assert node.attr != '_conn', (path, node.lineno)
+
+
+def test_runtime_error_classifier_does_not_import_sqlite():
+    tree = ast.parse(Path('app/services/database_runtime.py').read_text(encoding='utf-8'))
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            assert all(alias.name not in {'sqlite3', 'aiosqlite'} for alias in node.names)
+        if isinstance(node, ast.ImportFrom):
+            assert node.module not in {'sqlite3', 'aiosqlite'}

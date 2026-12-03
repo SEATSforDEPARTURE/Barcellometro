@@ -448,6 +448,9 @@ class _FooterDb:
     async def fetchall(self, _query: str, _params: tuple[str, ...]):
         return []
 
+    async def list_settings_by_prefix(self, prefix: str):
+        return await self.fetchall("SELECT key, value FROM settings WHERE key LIKE %s ORDER BY key", (prefix + "%",))
+
 
 def _build_footer_service() -> FooterService:
     return FooterService(_FooterDb())

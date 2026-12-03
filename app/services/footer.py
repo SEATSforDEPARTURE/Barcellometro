@@ -11,7 +11,7 @@ from collections.abc import Awaitable, Callable, Iterable
 
 import discord
 
-from app.services.database_runtime import is_database_contention, is_postgres
+from app.services.database_runtime import is_database_contention
 from app.services.postgres_repository import PostgresRepository
 from app.services.embed_status_placeholders import render_supported_placeholders
 
@@ -471,13 +471,7 @@ class FooterService:
         return _clean(await self._database.get_setting(FOOTER_GLOBAL_THUMBNAIL_KEY)) or None
 
     async def get_service_phrases(self) -> dict[str, str]:
-        if is_postgres(self._database):
-            rows = await self._database.list_settings_by_prefix(FOOTER_SERVICE_PHRASE_PREFIX)
-        else:
-            rows = await self._database.fetchall(
-                "SELECT key, value FROM settings WHERE key LIKE ? ORDER BY key",
-                (f"{FOOTER_SERVICE_PHRASE_PREFIX}%",),
-            )
+        rows = await self._database.list_settings_by_prefix(FOOTER_SERVICE_PHRASE_PREFIX)
         out: dict[str, str] = {}
         for row in rows:
             key = row["key"]
@@ -488,13 +482,7 @@ class FooterService:
         return out
 
     async def get_service_thumbnails(self) -> dict[str, str]:
-        if is_postgres(self._database):
-            rows = await self._database.list_settings_by_prefix(FOOTER_SERVICE_THUMBNAIL_PREFIX)
-        else:
-            rows = await self._database.fetchall(
-                "SELECT key, value FROM settings WHERE key LIKE ? ORDER BY key",
-                (f"{FOOTER_SERVICE_THUMBNAIL_PREFIX}%",),
-            )
+        rows = await self._database.list_settings_by_prefix(FOOTER_SERVICE_THUMBNAIL_PREFIX)
         out: dict[str, str] = {}
         for row in rows:
             key = row["key"]
@@ -1053,10 +1041,6 @@ class FooterService:
     async def _set_or_clear(self, key: str, value: str | None) -> None:
         cleaned = _clean(value)
         if not cleaned:
-            delete_setting = getattr(self._database, "delete_setting", None)
-            if callable(delete_setting):
-                await delete_setting(key)
-            else:
-                await self._database.execute("DELETE FROM settings WHERE key = ?", (key,))
+            await self._database.delete_setting(key)
             return
         await self._database.set_setting(key, cleaned)

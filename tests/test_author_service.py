@@ -45,6 +45,9 @@ class _FakeDatabase:
             if not prefix or key.startswith(prefix)
         ]
 
+    async def list_settings_by_prefix(self, prefix: str):
+        return await self.fetchall("SELECT key, value FROM settings WHERE key LIKE %s ORDER BY key", (prefix + "%",))
+
 
 
 def _build_author_service() -> tuple[AuthorService, _FakeDatabase]:

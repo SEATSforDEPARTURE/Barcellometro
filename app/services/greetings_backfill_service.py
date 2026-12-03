@@ -6,7 +6,6 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from app.services.database_runtime import is_postgres
 from app.services.postgres_repository import PostgresRepository
 
 _MODERATION_ACTION_EVENT_TYPES = (
@@ -138,36 +137,10 @@ class GreetingsBackfillService:
             )
 
     async def _count_canonical_records(self, guild_id: str | None) -> int:
-        if is_postgres(self._database):
-            return await self._database.count_canonical_member_flow(guild_id)
-        if guild_id is None:
-            row = await self._database.fetchone("SELECT COUNT(*) AS total FROM member_flow_events")
-        else:
-            row = await self._database.fetchone(
-                "SELECT COUNT(*) AS total FROM member_flow_events WHERE guild_id = ?",
-                (guild_id,),
-            )
-        return int(row["total"] if row is not None else 0)
+        return await self._database.count_canonical_member_flow(guild_id)
 
     async def _load_moderation_candidates(self, guild_id: str | None) -> list[_BackfillCandidate]:
-        if is_postgres(self._database):
-            rows = await self._database.list_moderation_backfill_rows(guild_id, tuple(_MODERATION_ACTION_EVENT_TYPES))
-        else:
-            placeholders = ", ".join("?" for _ in _MODERATION_ACTION_EVENT_TYPES)
-            filters = [f"action_type IN ({placeholders})"]
-            params: list[Any] = [*_MODERATION_ACTION_EVENT_TYPES]
-            if guild_id is not None:
-                filters.append("guild_id = ?")
-                params.append(guild_id)
-            rows = await self._database.fetchall(
-                f"""
-                SELECT *
-                FROM moderation_actions
-                WHERE {' AND '.join(filters)}
-                ORDER BY created_at ASC, id ASC
-                """,
-                tuple(params),
-            )
+        rows = await self._database.list_moderation_backfill_rows(guild_id, tuple(_MODERATION_ACTION_EVENT_TYPES))
         temp_ban_rows = await self._load_temp_ban_lookup(guild_id)
         inactivity_rows = await self._load_inactivity_state_lookup(guild_id)
         candidates: list[_BackfillCandidate] = []
@@ -229,23 +202,7 @@ class GreetingsBackfillService:
                 self._parse_iso(candidate.occurred_at)
             )
 
-        if is_postgres(self._database):
-            rows = await self._database.list_member_join_leave_events(guild_id)
-        else:
-            filters = ["event_type IN ('member.join', 'member.leave')"]
-            params: list[Any] = []
-            if guild_id is not None:
-                filters.append("guild_id = ?")
-                params.append(guild_id)
-            rows = await self._database.fetchall(
-                f"""
-                SELECT *
-                FROM events
-                WHERE {' AND '.join(filters)}
-                ORDER BY ts ASC, id ASC
-                """,
-                tuple(params),
-            )
+        rows = await self._database.list_member_join_leave_events(guild_id)
         candidates: list[_BackfillCandidate] = []
         for row in rows:
             metadata = self._parse_metadata(row["meta_json"])
@@ -287,31 +244,14 @@ class GreetingsBackfillService:
         return candidates
 
     async def _load_temp_ban_lookup(self, guild_id: str | None) -> dict[tuple[str, str], list[dict[str, Any]]]:
-        if is_postgres(self._database):
-            rows = await self._database.list_temp_ban_backfill_rows(guild_id)
-        else:
-            query = "SELECT guild_id, user_id, unban_at, reason, created_at FROM temp_bans"
-            params: tuple[Any, ...] = ()
-            if guild_id is not None:
-                query += " WHERE guild_id = ?"
-                params = (guild_id,)
-            query += " ORDER BY created_at ASC"
-            rows = await self._database.fetchall(query, params)
+        rows = await self._database.list_temp_ban_backfill_rows(guild_id)
         lookup: dict[tuple[str, str], list[dict[str, Any]]] = {}
         for row in rows:
             lookup.setdefault((str(row["guild_id"]), str(row["user_id"])), []).append(dict(row))
         return lookup
 
     async def _load_inactivity_state_lookup(self, guild_id: str | None) -> dict[tuple[str, str], dict[str, Any]]:
-        if is_postgres(self._database):
-            rows = await self._database.list_inactivity_backfill_rows(guild_id)
-        else:
-            query = "SELECT guild_id, user_id, last_reminder_at, reminder_count, last_kick_at FROM inactivity_user_state"
-            params: tuple[Any, ...] = ()
-            if guild_id is not None:
-                query += " WHERE guild_id = ?"
-                params = (guild_id,)
-            rows = await self._database.fetchall(query, params)
+        rows = await self._database.list_inactivity_backfill_rows(guild_id)
         return {(str(row["guild_id"]), str(row["user_id"])): dict(row) for row in rows}
 
     def _resolve_expires_at(self, *, action_type: str, row: Any, temp_ban_rows: dict[tuple[str, str], list[dict[str, Any]]]) -> str | None:
