@@ -339,3 +339,64 @@ new, isolated database with `pg_restore --single-transaction --exit-on-error
 procedure. The synthetic roundtrip does not certify recoverability of actual
 production data. Actual source quality audit, version/migration receipt,
 verified COPY transfer and the activation gate are still required.
+
+## BM-0013 — Full-data migration rehearsal (no cutover)
+
+The production gate remains SQLite-only. BM-0012's synthetic PostgreSQL 14
+backup/restore roundtrip passed on the VPS. This stage rehearses the data
+transfer, not activation. Use the normal user (no sudo), outside a live
+stream and outside any deploy/backup:
+
+```bash
+cd ~/Barcellometro2
+.venv/bin/python -m tools.maintenance.bm_postgres_migrate
+```
+
+The command acquires the same exclusive lock as the deploy and verifies that
+all configured instances use the same SQLite file `bot.sqlite`. It uses the
+SQLite Backup API against a read-only source, including committed WAL data,
+so the source may remain live. The copy represents a point-in-time snapshot,
+not all writes made after its creation. It is not the final cutover backup.
+The tool needs at least 1536 MiB available RAM and free temporary space of
+6 times the source DB+WAL size plus a 5 GiB reserve. This is a conservative
+preflight estimate, not a guarantee of peak space usage; check free space
+before running. The work can cause disk and CPU contention with the existing
+services. The database is never loaded in full into RAM.
+
+The frozen `bm_sqlite_schema_v1.json` contains only DDL, column and index/FK
+metadata from the 67-table production inventory (no sequence values or rows).
+It includes `activity_monitoring_config`. Any schema drift blocks the copy.
+The tool checks SQLite integrity, foreign keys, storage types, UTF-8/NUL
+compatibility and the timestamps used by the native explicit casts (messages,
+Barcello feedback, active scheduled publications). Existing textual dates and
+JSON are preserved; no automatic repairs, type coercion, truncation or
+reformatting. The targeted timestamp audit is not a comprehensive semantic
+validation of all date/JSON columns or all application queries.
+
+A fresh socket-only private PostgreSQL 14 cluster (the same mechanism as the
+smoke test) is created in `/tmp`. No production DSN or connection to the
+existing cluster is accepted. Tables are created in dependency order, loaded
+with native COPY and explicit original IDs, then explicit indexes are created.
+All writes are in one target transaction. Constraint errors block the rehearsal.
+SQLite's high-water sequence values are preserved even when the highest row
+has been deleted. Empty unused sequences start at 1. Target column/index
+inventory and sequence states are checked. Server-side cursors reread every
+row in batches of 1024. The per-table multiset checksum is based on SHA-256
+row hashes, count and two modular accumulators, so it is independent of row
+order and preserves duplicates and NULL values. It is a cryptographic check,
+not a mathematical proof of equality against adversarial collisions.
+
+The command prints only table names, counts, aggregate hashes and sanitized
+failure diagnostics. Source and target temporary files are private and removed
+on ordinary successful completion or handled failure. If PostgreSQL shutdown
+cannot be confirmed the existing private-cluster cleanup reports the directory
+and leaves it intact. Never share that directory, the SQLite copy or a FULL
+snapshot. Abrupt termination (SIGKILL, power loss) can leave private artifacts;
+inspect their ownership and process state before cleanup. The expected final
+line is `POSTGRESQL MIGRATION REHEARSAL: PASS | tables=67 rows=... identities=11`.
+No Discord/API/AI calls, no scheduler execution, no change to env files or
+production databases. A successful rehearsal is NOT a cutover authorization,
+and does not write a production migration receipt. BM-0014 must implement the
+coordinated final transfer with the services stopped, retain an independent
+backup, verify a migration receipt and schema version, and provide production
+backup/restore and rollback rules. Do not start PostgreSQL runtime yet.
