@@ -520,8 +520,7 @@ def test_services_stop_before_updates_and_restore_initial_state(tmp_path, monkey
     events = []
     original_run, original_git, original_load = bm.run, bm.git, bm.load_patch
     def run(args, *a, **kw):
-        if list(args) == ['sudo', '-v']:
-            return None
+        assert list(args)[0] != 'sudo', 'No generic sudo validation during deploy'
         return original_run(args, *a, **kw)
     def service(action, units):
         events.append(action)
@@ -580,3 +579,28 @@ def test_services_stop_before_updates_and_restore_initial_state(tmp_path, monkey
     assert events[0] == 'stop'
     if failure not in ('stop', 'fetch'):
         assert events[:5] == ['stop', 'fetch', 'patch', 'memory', 'test']
+
+
+def test_service_commands_use_noninteractive_sudo(monkeypatch):
+    calls = []
+    monkeypatch.setattr(bm, 'run', lambda args, **kw: calls.append(args))
+    bm.service('stop', bm.UNITS)
+    bm.service('start', bm.UNITS[:1])
+    bm.service('stop', ())
+    assert calls == [
+        ['sudo', '-n', '--', '/usr/bin/systemctl', 'stop', *bm.UNITS],
+        ['sudo', '-n', '--', '/usr/bin/systemctl', 'start', bm.UNITS[0]],
+    ]
+
+
+def test_journal_uses_noninteractive_sudo(monkeypatch, capsys):
+    calls = []
+    def run(args, **kw):
+        calls.append((args, kw))
+        return SimpleNamespace(returncode=1)
+    monkeypatch.setattr(bm.subprocess, 'run', run)
+    bm.follow_journal(bm.UNITS)
+    assert calls == [(['sudo', '-n', '--', '/usr/bin/journalctl',
+                       *[x for unit in bm.UNITS for x in ('-u', unit)],
+                       '--lines=20', '--follow'], {'check': False})]
+    assert 'NOPASSWD' in capsys.readouterr().out

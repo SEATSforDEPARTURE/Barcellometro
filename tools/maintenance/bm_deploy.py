@@ -357,7 +357,15 @@ def healthy(unit):
 
 def service(action, units):
     if units:
-        run(["sudo", "systemctl", action, *units])
+        run(["sudo", "-n", "--", "/usr/bin/systemctl", action, *units])
+
+
+def follow_journal(units):
+    result = subprocess.run(["sudo", "-n", "--", "/usr/bin/journalctl",
+                             *[x for u in units for x in ("-u", u)],
+                             "--lines=20", "--follow"], check=False)
+    if result.returncode:
+        say("⚠️ Follow journal terminato: verificare accesso NOPASSWD a journalctl")
 
 
 def test_memory():
@@ -663,8 +671,6 @@ def deploy(root, branch, args):
     published = False
     stopped = False
     new = old
-    if initial or desired:
-        run(["sudo", "-v"])
     try:
         section("🛑 STOP SERVICE PRE-UPDATE")
         say(", ".join(initial) or "Servizi già spenti")
@@ -909,7 +915,7 @@ def main():
         section("📜 LOG LIVE")
         say("Ctrl+C per uscire")
         try:
-            subprocess.run(["sudo", "journalctl", *[x for u in desired for x in ("-u", u)], "--lines=20", "--follow"], check=False)
+            follow_journal(desired)
         except KeyboardInterrupt:
             pass
     return 0
