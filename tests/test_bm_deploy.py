@@ -679,3 +679,140 @@ def test_family_pass_count_blocks_skipped_and_missing_cases(tmp_path, monkeypatc
         bm.test_candidate(root, candidate, temporary)
     assert 'conteggio pytest diverso dal riferimento isolato' in capsys.readouterr().out
     assert report.read_bytes() == prior
+
+
+@pytest.mark.parametrize('kind', ['patch', 'remote', 'failure', 'incompatible', 'unchanged', 'push_failure', 'interrupted'])
+def test_self_reexec_candidate_pipeline_transaction(tmp_path, monkeypatch, kind):
+    """Real Git + CLI handoff, fake systemd, no production services."""
+    import os
+    import shlex
+    import sys
+    repo = tmp_path / 'repo'
+    init(repo)
+    source = Path(bm.__file__).resolve().parents[2]
+    runner = 'tools/maintenance/bm_deploy.py'
+    (repo / runner).parent.mkdir(parents=True)
+    (repo / runner).write_bytes((source / runner).read_bytes())
+    (repo / 'deploy.sh').write_bytes((source / 'deploy.sh').read_bytes())
+    (repo / 'deploy.sh').chmod(0o755)
+    (repo / '.gitignore').write_text((repo / '.gitignore').read_text() + '.venv/\n__pycache__/\n')
+    (repo / 'tests').mkdir()
+    (repo / 'tests/test_smoke.py').write_text('def test_ok(): assert True\n')
+    bm.git(repo, 'add', '.')
+    bm.git(repo, 'commit', '-m', 'pipeline and tests')
+    base = bm.git(repo, 'rev-parse', 'HEAD').strip()
+    remote = tmp_path / 'remote.git'
+    bm.run(['git', 'init', '--bare', remote])
+    bm.git(repo, 'remote', 'add', 'origin', str(remote))
+    bm.git(repo, 'push', '-u', 'origin', 'dev7.4')
+    python = repo / '.venv/bin/python'
+    python.parent.mkdir(parents=True)
+    python.write_text(f'#!/bin/sh\nexec {shlex.quote(sys.executable)} "$@"\n')
+    python.chmod(0o700)
+    fake = tmp_path / 'bin'
+    fake.mkdir()
+    active_file = tmp_path / 'active'
+    events = tmp_path / 'events'
+    initially_active = kind in ('failure', 'incompatible', 'push_failure', 'interrupted')
+    active_file.write_text(bm.UNITS[0] + '\n' if initially_active else '')
+    events.touch()
+    ctl = fake / 'systemctl'
+    ctl.write_text(f'#!/bin/sh\nfor unit do :; done\nif grep -Fxq "$unit" {shlex.quote(str(active_file))}; then echo active; else echo inactive; fi\n')
+    ctl.chmod(0o700)
+    sudo = fake / 'sudo'
+    sudo.write_text(f'''#!/bin/sh
+[ "$1 $2 $3" = "-n -- /usr/bin/systemctl" ] || exit 99
+shift 3
+case "$1" in
+  stop) echo stop >> {shlex.quote(str(events))}; : > {shlex.quote(str(active_file))};;
+  start) echo start >> {shlex.quote(str(events))}; shift; printf '%s\\n' "$@" > {shlex.quote(str(active_file))};;
+  *) exit 99;;
+esac
+''')
+    sudo.chmod(0o700)
+    monkeypatch.setenv('PATH', f'{fake}:{os.environ["PATH"]}')
+    monkeypatch.setenv('BM_MIN_RAM_MB', '1')
+    monkeypatch.setenv('TEST_MIN_AVAILABLE_MEMORY_MB', '1')
+    monkeypatch.setenv('TEST_BATCH_MIN_AVAILABLE_MEMORY_MB', '1')
+    monkeypatch.setenv('TEST_BATCH_MAX_WORKERS', '1')
+    with sqlite3.connect(repo / 'bot.sqlite') as db:
+        db.execute('CREATE TABLE x (a INTEGER)')
+    # The marker is only in the candidate runner. Verify it actually executes
+    # before merge, and a different open description cannot acquire the lock.
+    replacement = (repo / runner).read_text().replace(
+        'def test_candidate(root, candidate, temporary):\n',
+        '''def test_candidate(root, candidate, temporary):
+    assert (root / "README.md").read_text() == "base\\n"
+    with (root / "BM_snapshots/.deploy.lock").open("a") as probe:
+        try:
+            fcntl.flock(probe, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            say("CANDIDATE RUNNER: lock held")
+        else:
+            raise RuntimeError("lock lost")
+''')
+    if kind == 'interrupted':
+        replacement = replacement.replace('say("CANDIDATE RUNNER: lock held")', 'say("CANDIDATE RUNNER: lock held"); os.kill(os.getpid(), signal.SIGTERM)')
+    if kind == 'push_failure':
+        hook = remote / 'hooks/pre-receive'
+        hook.write_text('#!/bin/sh\nexit 1\n')
+        hook.chmod(0o755)
+    wrapper = (repo / 'deploy.sh').read_text().replace('exec python3', 'echo CANDIDATE_WRAPPER\nexec python3')
+    payload = {'README.md': 'new version\n'}
+    if kind != 'unchanged':
+        payload.update({runner: replacement, 'deploy.sh': wrapper})
+    if kind == 'failure':
+        payload['tests/test_smoke.py'] = 'def test_bad(): assert False\n'
+    if kind == 'incompatible':
+        payload['deploy.sh'] = '#!/bin/sh\nexit 0\n'
+    if kind == 'remote':
+        other = tmp_path / 'other'
+        bm.run(['git', 'clone', '-b', 'dev7.4', remote, other])
+        bm.git(other, 'config', 'user.name', 'BM Test')
+        bm.git(other, 'config', 'user.email', 'test@example.invalid')
+        for name, value in payload.items():
+            (other / name).write_text(value)
+        bm.git(other, 'commit', '-am', 'remote pipeline')
+        bm.git(other, 'push', 'origin', 'dev7.4')
+        patch = None
+    else:
+        patch = make_zip(repo / 'BM_patches/change.zip', payload)
+    result = run_cli(repo, *(['--start'] if initially_active else []))
+    log_folder = repo / 'BM_snapshots'
+    logs = list((log_folder / 'deploy_logs').glob('*.txt'))
+    assert len(logs) == 1
+    log = logs[0].read_text()
+    assert log.count('== DEPLOY LOG START ==') == log.count('== DEPLOY LOG END ==') == 1
+    assert log.count('STOP SERVICE PRE-UPDATE') == log.count('GIT PULL / FETCH') == log.count('APPLY PATCH ZIP') == 1
+    if kind == 'unchanged':
+        assert 'DEPLOY SELF-REEXEC' not in log
+    else:
+        assert log.count('DEPLOY SELF-REEXEC') == 1
+    if kind in ('patch', 'remote', 'failure', 'push_failure', 'interrupted'):
+        assert 'CANDIDATE_WRAPPER' in log and 'CANDIDATE RUNNER: lock held' in log
+    if initially_active:
+        assert result.returncode == 1, result.stdout + result.stderr
+        assert bm.git(repo, 'rev-parse', 'HEAD').strip() == base
+        assert bm.git(remote, 'rev-parse', 'dev7.4').strip() == base
+        assert patch.is_file()
+        assert events.read_text().splitlines() == ['stop', 'start']
+        assert active_file.read_text().splitlines() == [bm.UNITS[0]]
+        assert 'Esito deploy: FALLITO' in log
+        if kind == 'push_failure':
+            code, = log_folder.glob('*-code-*.zip')
+            with zipfile.ZipFile(code) as archive:
+                assert archive.comment.decode() == base
+            assert code.with_suffix('.txt').read_text() == log
+        else:
+            assert (log_folder / 'Barcellometro-2.0-deploy-latest.txt').is_file()
+            assert not list(log_folder.glob('*-code-*.zip'))
+    else:
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert bm.git(repo, 'rev-parse', 'HEAD') == bm.git(remote, 'rev-parse', 'dev7.4')
+        assert (repo / 'README.md').read_text() == 'new version\n'
+        assert 'Esito deploy: RIUSCITO' in log
+        code, = log_folder.glob('*-code-*.zip')
+        assert code.with_suffix('.txt').read_text() == log
+        assert events.read_text() == ''
+    assert bm.git(repo, 'status', '--porcelain') == ''
+    assert bm.git(repo, 'worktree', 'list').count('\n') == 1

@@ -711,7 +711,153 @@ def pick_patch(root, explicit):
     return paths[0] if paths else None
 
 
-def deploy(root, branch, args):
+def complete_candidate(root, branch, candidate, temporary, patch, old, remote, checkpoint):
+    """Protocol v1 continuation: only candidate testing/publication, never reacquire lock."""
+    section("🧹 PREPARAZIONE MEMORIA TEST")
+    memory_guard()
+    if any(active(u) for u in UNITS) or active(LEGACY_UNIT):
+        raise RuntimeError("Un servizio Barcellometro è ripartito prima dei test")
+    tested_tree = git(candidate, "write-tree").strip()
+    test_candidate(root, candidate, temporary)
+    git(candidate, "diff", "--quiet")
+    if git(candidate, "write-tree").strip() != tested_tree:
+        raise RuntimeError("Indice candidato cambiato durante i test")
+    if git(candidate, "status", "--porcelain").strip():
+        git(candidate, "commit", "-m", f"BM deploy: {patch.name if patch else 'update'}", capture=False)
+    new = git(candidate, "rev-parse", "HEAD").strip()
+    checkpoint(new=new)
+    if git(root, "status", "--porcelain").strip() or git(root, "rev-parse", "HEAD").strip() != old:
+        raise RuntimeError("Repository operativo cambiato durante i test")
+    if any(active(u) for u in UNITS) or active(LEGACY_UNIT):
+        raise RuntimeError("Un servizio Barcellometro è ripartito durante i test")
+    section("🗜️ PROJECT SNAPSHOT ZIP")
+    snapshot_started = time.monotonic()
+    before = code_snapshot(root, branch, "before")
+    before.rename(root / "BM_snapshots/old_snapshots" / before.name)
+    full_snapshot(root, branch)
+    section("📥 AGGIORNAMENTO REPOSITORY")
+    git(root, "merge", "--ff-only", "--no-overwrite-ignore", new, capture=False)
+    say("✅ REPOSITORY AGGIORNATO")
+    section("🗜️ PROJECT SNAPSHOT CODE")
+    code = code_snapshot(root, branch)
+    checkpoint(code=str(code))
+    timing("snapshot-and-update", snapshot_started)
+    if new != remote:
+        section("📤 GIT PUSH")
+        git(root, "push", "origin", f"{new}:refs/heads/{branch}", capture=False)
+    checkpoint(published=True)
+
+
+SELF_REEXEC_PROTOCOL = 1
+
+
+def pipeline_changed(root, candidate):
+    """Compare against the code actually launched, including a manual bootstrap."""
+    running = Path(__file__).resolve().parents[2]
+    entrypoints = ("deploy.sh", "tools/maintenance/bm_deploy.py")
+    # Minimal synthetic repositories used by the deploy unit tests have no entrypoint.
+    if not any((base / name).exists() for base in (root, candidate) for name in entrypoints):
+        return []
+    for name in entrypoints:
+        if not (candidate / name).is_file() or (candidate / name).is_symlink():
+            raise RuntimeError(f"Pipeline candidata incompleta: {name}")
+    paths = set(entrypoints)
+    for base in (running, candidate):
+        paths.update(p.relative_to(base).as_posix() for p in (base / "tools/maintenance").rglob("*")
+                     if p.is_file() and p.suffix in (".py", ".sh") and "__pycache__" not in p.parts)
+    def fingerprint(path):
+        return hashlib.sha256(path.read_bytes()).digest() if path.is_file() else None
+    return sorted(name for name in paths if fingerprint(running / name) != fingerprint(candidate / name))
+
+
+def save_resume_state(path, state):
+    # Atomic replacement: the supervisor never reads a half-written checkpoint.
+    with tempfile.NamedTemporaryFile(mode="w", dir=path.parent, prefix=".resume-", delete=False) as stream:
+        temp = Path(stream.name)
+        try:
+            json.dump(state, stream)
+            stream.flush()
+            os.fsync(stream.fileno())
+        except BaseException:
+            temp.unlink(missing_ok=True)
+            raise
+    try:
+        temp.replace(path)
+    finally:
+        temp.unlink(missing_ok=True)
+
+
+def resume_candidate(root, path, lock_fd):
+    """Private entrypoint called once from a locked, already-stopped deployment."""
+    path = path.resolve()
+    state = json.loads(path.read_text())
+    candidate = path.parent / "candidate"
+    if (path.name != "deploy-resume.json" or state.get("protocol") != SELF_REEXEC_PROTOCOL
+            or state.get("entered") or state.get("root") != str(root)
+            or Path(__file__).resolve() != candidate / "tools/maintenance/bm_deploy.py"
+            or not path.parent.name.startswith("bm-deploy-")):
+        raise RuntimeError("Stato self-reexec non valido o già consumato")
+    if not stat.S_ISREG(path.stat().st_mode) or path.stat().st_mode & 0o077:
+        raise RuntimeError("Checkpoint self-reexec non privato")
+    lock_stat = (root / "BM_snapshots/.deploy.lock").stat()
+    inherited = os.fstat(lock_fd)
+    if (lock_stat.st_dev, lock_stat.st_ino) != (inherited.st_dev, inherited.st_ino):
+        raise RuntimeError("Lock self-reexec non valido")
+    # Same open file description, inherited via pass_fds; do not unlock here.
+    fcntl.flock(lock_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    os.set_inheritable(lock_fd, False)
+    old, remote, branch = state["old"], state["remote"], state["branch"]
+    if (git(root, "symbolic-ref", "--short", "HEAD").strip() != branch
+            or git(root, "rev-parse", "HEAD").strip() != old
+            or git(root, "status", "--porcelain").strip()
+            or git(candidate, "rev-parse", "HEAD").strip() != remote
+            or git(candidate, "write-tree").strip() != state["tree"]):
+        raise RuntimeError("Worktree/HEAD cambiati prima del self-reexec")
+    if git(root, "rev-parse", "--path-format=absolute", "--git-common-dir").strip() != git(candidate, "rev-parse", "--path-format=absolute", "--git-common-dir").strip():
+        raise RuntimeError("Worktree self-reexec non associata al repository")
+    check_tree(candidate, state["tree"])
+    git(candidate, "diff", "--quiet")
+    patch = pick_patch(root, state["patch"]) if state["patch"] else None
+    def checkpoint(**values):
+        state.update(values)
+        save_resume_state(path, state)
+    checkpoint(entered=True)
+    say("✅ Pipeline candidata caricata (self-reexec 1/1); lock e log ereditati")
+    complete_candidate(root, branch, candidate, path.parent, patch, old, remote, checkpoint)
+    return 0
+
+
+def launch_candidate(root, candidate, path, lock_fd):
+    if lock_fd is None:
+        raise RuntimeError("Self-reexec richiesto senza supervisore/lock")
+    # A new shell + interpreter loads the candidate entrypoint, not the live one.
+    env = dict(os.environ, BM_PROJECT_DIR=str(root), PYTHONPATH=str(candidate))
+    process = subprocess.Popen(["bash", str(candidate / "deploy.sh"), "--resume-state", str(path),
+                                "--resume-lock-fd", str(lock_fd)], cwd=candidate, env=env,
+                               pass_fds=(lock_fd,), start_new_session=True)
+    try:
+        rc = process.wait()
+    except BaseException:
+        # Forward interruptions to the candidate so its pytest cleanup runs before
+        # the supervisor removes the worktree or restores the services.
+        # Do not let a second Ctrl+C start rollback while the child is still
+        # using the candidate. The child has its own SIGTERM cleanup handler.
+        handlers = {sig: signal.signal(sig, signal.SIG_IGN)
+                    for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)}
+        try:
+            with contextlib.suppress(ProcessLookupError):
+                os.killpg(process.pid, signal.SIGTERM)
+            process.wait()
+        finally:
+            for sig, handler in handlers.items():
+                signal.signal(sig, handler)
+        raise
+    if rc:
+        raise RuntimeError(f"Pipeline candidata interrotta (exit code {rc})")
+
+
+def deploy(root, branch, args, *, lock_fd=None):
+    global _capture_code
     if git(root, "status", "--porcelain").strip():
         raise RuntimeError("Working tree non pulita; nessuna modifica automatica")
     if git(root, "rev-parse", "--abbrev-ref", "@{upstream}").strip() != f"origin/{branch}":
@@ -754,33 +900,30 @@ def deploy(root, branch, args):
                 git(candidate, "add", "-A", capture=False)
                 tree = git(candidate, "write-tree").strip()
                 check_tree(candidate, tree)
-                section("🧹 PREPARAZIONE MEMORIA TEST")
-                memory_guard()
-                if any(active(u) for u in UNITS) or active(LEGACY_UNIT):
-                    raise RuntimeError("Un servizio Barcellometro è ripartito prima dei test")
-                test_candidate(root, candidate, temporary)
-                if git(candidate, "status", "--porcelain").strip():
-                    git(candidate, "commit", "-m", f"BM deploy: {patch.name if patch else 'update'}", capture=False)
-                new = git(candidate, "rev-parse", "HEAD").strip()
-                if git(root, "status", "--porcelain").strip() or git(root, "rev-parse", "HEAD").strip() != old:
-                    raise RuntimeError("Repository operativo cambiato durante i test")
-                if any(active(u) for u in UNITS) or active(LEGACY_UNIT):
-                    raise RuntimeError("Un servizio Barcellometro è ripartito durante i test")
-                section("🗜️ PROJECT SNAPSHOT ZIP")
-                snapshot_started = time.monotonic()
-                before = code_snapshot(root, branch, "before")
-                before.rename(root / "BM_snapshots/old_snapshots" / before.name)
-                full_snapshot(root, branch)
-                section("📥 AGGIORNAMENTO REPOSITORY")
-                git(root, "merge", "--ff-only", "--no-overwrite-ignore", new, capture=False)
-                say("✅ REPOSITORY AGGIORNATO")
-                section("🗜️ PROJECT SNAPSHOT CODE")
-                code_snapshot(root, branch)
-                timing("snapshot-and-update", snapshot_started)
-                if new != remote:
-                    section("📤 GIT PUSH")
-                    git(root, "push", "origin", f"{new}:refs/heads/{branch}", capture=False)
-                published = True
+                changed = pipeline_changed(root, candidate)
+                state = {"protocol": SELF_REEXEC_PROTOCOL, "entered": False, "root": str(root),
+                         "old": old, "remote": remote, "branch": branch, "tree": tree,
+                         "patch": patch.name if patch else None, "new": old, "published": False, "code": None}
+                def checkpoint(**values):
+                    state.update(values)
+                try:
+                    if changed:
+                        section("🔁 DEPLOY SELF-REEXEC")
+                        say("Pipeline aggiornata: " + ", ".join(changed))
+                        resume = temporary / "deploy-resume.json"
+                        save_resume_state(resume, state)
+                        try:
+                            launch_candidate(root, candidate, resume, lock_fd)
+                        finally:
+                            state.update(json.loads(resume.read_text()))
+                        if not state["entered"] or not state["published"]:
+                            raise RuntimeError("Self-reexec non completato: protocollo candidato incompatibile")
+                    else:
+                        complete_candidate(root, branch, candidate, temporary, patch, old, remote, checkpoint)
+                finally:
+                    new, published = state["new"], state["published"]
+                    if state["code"]:
+                        _capture_code = Path(state["code"])
             finally:
                 try:
                     git(root, "worktree", "remove", "--force", str(candidate), capture=False)
@@ -911,9 +1054,15 @@ def main():
     parser.add_argument("--patch")
     parser.add_argument("--snapshot", choices=("code", "full", "both"))
     parser.add_argument("--start", action="store_true", help="avvia tutte e tre le istanze dopo il deploy")
+    parser.add_argument("--resume-state", type=Path, help=argparse.SUPPRESS)
+    parser.add_argument("--resume-lock-fd", type=int, help=argparse.SUPPRESS)
     args = parser.parse_args()
     root = args.root.resolve()
     os.umask(0o077)
+    if args.resume_state is not None or args.resume_lock_fd is not None:
+        if args.resume_state is None or args.resume_lock_fd is None or args.patch or args.snapshot or args.start:
+            raise ValueError("Argomenti self-reexec non validi")
+        return resume_candidate(root, args.resume_state, args.resume_lock_fd)
     if Path(git(root, "rev-parse", "--show-toplevel").strip()) != root:
         raise ValueError("Directory progetto errata")
     setup(root)
@@ -951,7 +1100,7 @@ def main():
                     if args.snapshot in ("full", "both"):
                         full_snapshot(root, branch, force=True)
                 else:
-                    desired = deploy(root, branch, args)
+                    desired = deploy(root, branch, args, lock_fd=lock.fileno())
             except (Exception, KeyboardInterrupt) as exc:
                 rc = rc or getattr(exc, "exit_code", 130 if isinstance(exc, KeyboardInterrupt) else 1)
                 say(f"❌ DEPLOY/SNAPSHOT INTERROTTO: {exc}")
