@@ -6,6 +6,8 @@ from typing import Any
 
 import discord
 
+from app.services.database_runtime import is_database_contention
+
 from app.services.footer import FooterService, get_footer_meta, render_footer_text
 
 logger = logging.getLogger(__name__)
@@ -56,8 +58,8 @@ async def finalize_embed(
             return embed
         return await footer_service.apply(embed, default_service_name=default_service_name)
     except Exception as exc:  # noqa: BLE001
-        if "database is locked" in str(exc).lower():
-            logger.warning("Footer finalize skipped due to SQLite lock")
+        if is_database_contention(exc):
+            logger.warning("Footer finalize skipped due to temporary database contention")
         else:
             logger.warning("Footer finalize failed: %s", exc)
         if not getattr(embed.footer, "text", None):

@@ -21,7 +21,7 @@ from datetime import datetime, timedelta, timezone
 
 from app.core.database_config import DatabaseConfig
 from app.core.database_cutover import RECEIPT_DDL, RECEIPT_QUERY, validate_receipt
-from app.services.database_runtime import create_repository, is_integrity_error, verify_postgres_schema
+from app.services.database_runtime import create_repository, is_database_contention, is_integrity_error, verify_postgres_schema
 from app.services.postgres_schema_v1 import initialize_empty_schema, TABLE_NAMES, IDENTITY_TABLES
 from tools.maintenance import bm_deploy as backup
 from app.services.qna_sessions_repo import QnaSessionsRepo
@@ -150,6 +150,20 @@ async def exercise(dsn):
                                             for r in [repo,peer]*15))
         require(sorted(increments) == list(range(1,31)), 'atomic cross-pool counters')
         print('PASS: transaction rollback and 30 concurrent increments across two pools', flush=True)
+        # A real SQLSTATE 55P03, not a string-matching mock. The two pools
+        # acquire independent connections; NOWAIT makes the check immediate.
+        async with repo.transaction() as holder:
+            require(await holder.fetchone("SELECT key FROM settings WHERE key=%s FOR UPDATE", ('voice_ingest.fixture.enabled',)), 'lock fixture exists')
+            try:
+                async with peer.transaction() as contender:
+                    await contender.fetchone("SELECT key FROM settings WHERE key=%s FOR UPDATE NOWAIT", ('voice_ingest.fixture.enabled',))
+            except Exception as exc:
+                require(getattr(exc, 'sqlstate', None) == '55P03' and is_database_contention(exc), 'native lock contention classification')
+            else:
+                raise AssertionError('Expected native lock contention')
+        require(await peer.get_setting('voice_ingest.fixture.enabled') == 'true', 'pool usable after contention rollback')
+        print('PASS: native lock contention and connection recovery', flush=True)
+
         await repo.upsert_user('3','fixture',None,'Fixture',None,False,recent,True)
         await repo.upsert_guild_membership('1','3','Nick',None,recent)
         await repo.insert_message('10','1','2','3',recent,'fixture',None,['4'],[],[])

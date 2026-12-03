@@ -8,7 +8,7 @@ from uuid import uuid4
 
 import discord
 
-from app.services.database_runtime import is_postgres
+from app.services.database_runtime import is_database_contention, is_postgres
 from app.core.service_registry import ServiceRegistry
 from app.services.backfill import BackfillResult
 from app.services.greetings_copy_service import normalize_reason
@@ -191,8 +191,8 @@ def setup(registry: ServiceRegistry) -> None:
                 )
                 channel_runtime_fingerprint[channel_id] = fingerprint
             except Exception as exc:  # noqa: BLE001
-                if "database is locked" in str(exc).lower():
-                    logger.warning("Channel upsert skipped due to SQLite lock channel_id=%s", channel_id)
+                if is_database_contention(exc):
+                    logger.warning("Channel upsert skipped due to temporary database contention channel_id=%s", channel_id)
                 else:
                     raise
         if not enabled:

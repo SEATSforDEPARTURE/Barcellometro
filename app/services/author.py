@@ -9,7 +9,7 @@ from collections.abc import Iterable
 
 import discord
 
-from app.services.database_runtime import is_postgres
+from app.services.database_runtime import is_database_contention, is_postgres
 from app.services.database import DatabaseService
 from app.services.embed_public_service_keys import list_embed_service_aliases, resolve_public_embed_service_key
 from app.services.embed_status_placeholders import render_supported_placeholders
@@ -846,8 +846,8 @@ class AuthorService:
                     origin="runtime",
                 )
             except Exception as exc:  # noqa: BLE001
-                if "database is locked" in str(exc).lower():
-                    logger.warning("Author profile persistence skipped due to SQLite lock service=%s", meta.service_name)
+                if is_database_contention(exc):
+                    logger.warning("Author profile persistence skipped due to temporary database contention service=%s", meta.service_name)
                 else:
                     logger.warning("Author profile persistence failed service=%s err=%s", meta.service_name, exc)
         return embed

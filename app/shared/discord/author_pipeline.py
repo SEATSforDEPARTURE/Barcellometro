@@ -6,6 +6,8 @@ from typing import Any
 
 import discord
 
+from app.services.database_runtime import is_database_contention
+
 from app.services.author import AuthorMeta, AuthorService, attach_author_meta, get_author_meta, render_author_name_with_page
 from app.services.footer import get_footer_meta
 
@@ -73,8 +75,8 @@ async def finalize_embed_author(
             page_total=resolved_page_total,
         )
     except Exception as exc:  # noqa: BLE001
-        if "database is locked" in str(exc).lower():
-            logger.warning("Author finalize skipped due to SQLite lock")
+        if is_database_contention(exc):
+            logger.warning("Author finalize skipped due to temporary database contention")
         else:
             logger.warning("Author finalize failed: %s", exc)
         if not getattr(embed.author, "name", None):

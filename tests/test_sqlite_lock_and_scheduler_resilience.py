@@ -1,4 +1,6 @@
 import asyncio
+import sqlite3
+import pytest
 import sys
 from datetime import datetime, timezone
 from types import SimpleNamespace
@@ -95,11 +97,19 @@ def test_ensure_channel_record_skips_unchanged_upsert() -> None:
     asyncio.run(_run())
 
 
-def test_ensure_channel_record_lock_does_not_break_event() -> None:
+class _PostgresFailure(Exception):
+    def __init__(self, sqlstate):
+        super().__init__('synthetic database failure')
+        self.sqlstate = sqlstate
+
+
+@pytest.mark.parametrize('error', [sqlite3.OperationalError('database is locked'),
+    _PostgresFailure('55P03'), _PostgresFailure('40001'), _PostgresFailure('40P01')])
+def test_ensure_channel_record_lock_does_not_break_event(error) -> None:
     async def _run() -> None:
         database = SimpleNamespace(
             is_channel_enabled=AsyncMock(return_value=False),
-            upsert_channel=AsyncMock(side_effect=RuntimeError("database is locked")),
+            upsert_channel=AsyncMock(side_effect=[error, None]),
         )
         registry, bot = _base_registry(database)
         setup_discord_adapter(registry)
@@ -110,8 +120,58 @@ def test_ensure_channel_record_lock_does_not_break_event() -> None:
         message = SimpleNamespace(author=author, guild=SimpleNamespace(id=99), channel=channel)
 
         await on_message(message)
+        await on_message(message)
+        await on_message(message)
+        # Failed metadata write is not cached; the next event retries it.
+        assert database.upsert_channel.await_count == 2
 
     asyncio.run(_run())
+
+
+@pytest.mark.parametrize('state', ['42P01', '23505', '08006', '57014'])
+def test_channel_non_contention_error_propagates(state):
+    async def run():
+        database = SimpleNamespace(is_channel_enabled=AsyncMock(return_value=False),
+                                   upsert_channel=AsyncMock(side_effect=_PostgresFailure(state)))
+        registry, bot = _base_registry(database)
+        setup_discord_adapter(registry)
+        message = SimpleNamespace(author=SimpleNamespace(bot=False), guild=SimpleNamespace(id=99), channel=_FakeChannel())
+        with pytest.raises(_PostgresFailure) as err:
+            await bot.listeners['on_message'](message)
+        assert err.value.sqlstate == state
+    asyncio.run(run())
+
+
+def test_postgres_channel_metadata_contention_keeps_message_ingestion():
+    from app.core.database_config import DatabaseConfig
+    from app.services.postgres_repository import PostgresRepository
+
+    async def run():
+        database = PostgresRepository(DatabaseConfig(backend='postgresql', postgres_dsn='unused'))
+        database.is_channel_enabled = AsyncMock(return_value=True)
+        database.upsert_channel = AsyncMock(side_effect=[_PostgresFailure('55P03'), None])
+        database.list_settings_by_prefix = AsyncMock(return_value=[])
+        for name in ('upsert_user', 'upsert_guild_membership', 'insert_message', 'upsert_channel_activity'):
+            setattr(database, name, AsyncMock())
+        # Fail if the service accidentally uses the raw SQLite SQL branch.
+        database.fetchall = AsyncMock(side_effect=AssertionError('unexpected raw SQL'))
+        registry, bot = _base_registry(database)
+        setup_discord_adapter(registry)
+        message = SimpleNamespace(
+            id=101, author=SimpleNamespace(id=12, bot=False, name='fixture', display_avatar=None),
+            guild=SimpleNamespace(id=99), channel=_FakeChannel(), created_at=datetime.now(timezone.utc),
+            reference=None, embeds=[], content='fixture', mentions=[], attachments=[],
+        )
+        await bot.listeners['on_message'](message)
+        database.insert_message.assert_awaited_once()
+        registry.get('ingest').emit.assert_awaited_once()
+        message.id = 102
+        await bot.listeners['on_message'](message)
+        assert database.upsert_channel.await_count == 2
+        assert database.insert_message.await_count == 2
+        assert registry.get('ingest').emit.await_count == 2
+        database.fetchall.assert_not_awaited()
+    asyncio.run(run())
 
 
 def test_retention_prunes_in_batches() -> None:
@@ -142,7 +202,8 @@ def test_retention_prunes_in_batches() -> None:
     asyncio.run(_run())
 
 
-def test_footer_persistence_lock_is_best_effort() -> None:
+@pytest.mark.parametrize('error', [sqlite3.OperationalError('database is locked'), _PostgresFailure('55P03')])
+def test_footer_persistence_lock_is_best_effort(error) -> None:
     async def _run() -> None:
         db = SimpleNamespace(
             get_setting=AsyncMock(return_value=None),
@@ -150,7 +211,7 @@ def test_footer_persistence_lock_is_best_effort() -> None:
             fetchall=AsyncMock(return_value=[]),
         )
         service = FooterService(db)
-        service.record_service_footer_profile = AsyncMock(side_effect=RuntimeError("database is locked"))
+        service.record_service_footer_profile = AsyncMock(side_effect=error)
 
         embed = discord.Embed(title="x")
         attach_footer_meta(embed, service_name="barcello", used_local_processing=True)

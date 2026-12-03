@@ -6,6 +6,8 @@ from typing import Any
 
 import discord
 
+from app.services.database_runtime import is_database_contention
+
 from app.services.embed_images import EmbedImagesService, get_embed_images_meta
 
 logger = logging.getLogger(__name__)
@@ -31,8 +33,8 @@ async def finalize_embed_images(
     try:
         return await embed_images_service.apply(embed, default_service_name=default_service_name)
     except Exception as exc:  # noqa: BLE001
-        if "database is locked" in str(exc).lower():
-            logger.warning("Embed images finalize skipped due to SQLite lock")
+        if is_database_contention(exc):
+            logger.warning("Embed images finalize skipped due to temporary database contention")
         else:
             logger.warning("Embed images finalize failed: %s", exc)
         return embed
