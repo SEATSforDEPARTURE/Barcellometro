@@ -19,6 +19,20 @@ CASES = {
     'pg_scheduled_publications.py': 6,
     'pg_campaign_content_scheduler_and_db.py': 4,
     'pg_summary_schedule_dst.py': 6,
+    'pg_inactivity_activity_recovery.py': 9,
+    'pg_member_flow_events_db.py': 6,
+    'pg_aura.py': 4,
+    'pg_message_scheduler.py': 8,
+    'pg_member_flow_notifications.py': 6,
+    'pg_trigger_phrases_global.py': 19,
+    'pg_resoconto_channel_summary_regressions.py': 3,
+    'pg_database_retention.py': 1,
+    'pg_inactive_members_moderation_state.py': 3,
+    'pg_automatic_ai_guard.py': 9,
+    'pg_postgres_schema_repository.py': 9,
+    'pg_postgres_runtime_integration.py': 2,
+    'pg_postgres_indexes.py': 1,
+    'pg_postgres_functional_contracts.py': 5,
 }
 DIRECTORY = Path('tests/postgres_native')
 

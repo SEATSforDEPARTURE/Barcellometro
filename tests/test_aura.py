@@ -5,7 +5,6 @@ from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
 from app.services.aura import ArchetypeAnalyzerService, AuraAggregationJob, AuraEligibilityService, AuraMissionService, AuraScoringService, build_discord_jump_link, compute_and_store_aura_result, load_aura_rule_definitions, load_aura_rules, normalize_text_for_matching, render_karma_bar, resolve_aura_reason_label
-from tests._legacy_service_fixture import LegacyServiceFixture as DatabaseService
 from app.services.entitlements import EntitlementsService
 from app.services.barcello_window_defaults import resolve_default_window_minutes
 
@@ -168,36 +167,6 @@ def test_eligibility_policy_defaults_and_roles_precedence() -> None:
     assert result_ok.eligible is True
 
 
-def test_database_aura_policy_defaults_and_reset_flow() -> None:
-    async def _scenario() -> None:
-        db = DatabaseService(":memory:")
-        await db.connect()
-        await db.initialize_schema()
-        entitlements = EntitlementsService(db)
-        service = AuraEligibilityService(db, entitlements)
-
-        defaults = await service.get_policy("1")
-        assert defaults["enabled"] is False
-        assert defaults["days_account"] == 7
-        assert defaults["min_messages"] == 20
-
-        updated = await service.set_policy("1", enabled=True, min_messages=5, excluded_roles=["77"])
-        assert updated["enabled"] is True
-        assert updated["min_messages"] == 5
-        assert updated["excluded_roles"] == ["77"]
-
-        reset_single = await service.reset_policy_fields("1", ["min_messages"])
-        assert reset_single["min_messages"] == 20
-        assert reset_single["enabled"] is True
-
-        reset_multi = await service.reset_policy_fields("1", ["excluded_roles", "exclude_bots"])
-        assert reset_multi["excluded_roles"] == []
-        assert reset_multi["exclude_bots"] is True
-        await db.close()
-
-    run(_scenario())
-
-
 def test_aggregation_job_uses_persisted_aura_policy(monkeypatch) -> None:
     class _FakeDb(FakeDatabase):
         def __init__(self):
@@ -240,39 +209,6 @@ def test_aggregation_job_uses_persisted_aura_policy(monkeypatch) -> None:
     run(_scenario())
 
 
-def test_compute_and_store_aura_result_creates_missing_window_row() -> None:
-    async def _scenario() -> None:
-        db = DatabaseService(":memory:")
-        await db.connect()
-        await db.initialize_schema()
-        now = datetime.now(timezone.utc).replace(second=0, microsecond=0)
-        start = now.replace(hour=0, minute=0)
-        end = now.replace(hour=23, minute=59)
-        start_ts = start.isoformat()
-        end_ts = end.isoformat()
-
-        await db.execute(
-            """
-            INSERT INTO messages (message_id, guild_id, channel_id, author_id, ts, content, is_deleted)
-            VALUES (?, ?, ?, ?, ?, ?, 0)
-            """,
-            ("m1", "10", "99", "1", start_ts, "hello"),
-        )
-        await db.upsert_aura_rolling_on_message(guild_id="10", user_id="1", window_key=start.date().isoformat(), ts=start_ts, unique_increment=2)
-
-        before = await db.fetch_latest_aura_result("10", "1", start_ts, end_ts, channel_id=None)
-        assert before is None
-
-        await compute_and_store_aura_result(db, guild_id="10", user_id="1", start_ts=start_ts, end_ts=end_ts, channel_id=None)
-
-        after = await db.fetch_latest_aura_result("10", "1", start_ts, end_ts, channel_id=None)
-        assert after is not None
-        assert int(after["karma_percent"]) >= 0
-        await db.close()
-
-    run(_scenario())
-
-
 def test_resolve_default_window_minutes_matches_overrides() -> None:
     trigger = {"channel_overrides": {"99": {"window_minutes": 45}}}
     assert resolve_default_window_minutes("99", "30", trigger) == 45
@@ -300,8 +236,6 @@ def test_aura_entitlements_target_enabled_for_mod() -> None:
     mod_member = FakeMember(id=99, roles=[], guild_permissions=FakePermissions(administrator=True))
     aura_cfg = run(entitlements.get_feature_profile_config(mod_member, "aura"))
     assert aura_cfg["limits"]["allow_target_user"] is True
-
-
 
 
 class FakeLedgerDB:
@@ -579,42 +513,6 @@ def test_same_event_duplicate_not_recorded_twice_logically() -> None:
         await scoring.apply_rule(**kwargs)
         events = [e for e in db.events if e["reason_code"] == "mission_completed"]
         assert len(events) == 1
-
-    run(_scenario())
-
-
-def test_database_insert_aura_ledger_event_generates_unique_ids() -> None:
-    async def _scenario() -> None:
-        db = DatabaseService(":memory:")
-        await db.connect()
-        await db.initialize_schema()
-        ts = "2026-03-07T08:00:00+00:00"
-        id1 = await db.insert_aura_ledger_event("10", "1", "99", ts, "mission_completed", 15, {"message_id": "m1", "source_event": "mission.completed"})
-        id2 = await db.insert_aura_ledger_event("10", "1", "99", ts, "good_morning_first", 12, {"message_id": "m1", "source_event": "mission.reward"})
-        assert id1 != id2
-        rows = await db.fetchall("SELECT COUNT(*) AS cnt FROM aura_events_ledger")
-        assert int(rows[0]["cnt"] or 0) == 2
-        await db.close()
-
-    run(_scenario())
-
-
-def test_channel_scoped_aura_report_filters_by_channel() -> None:
-    async def _scenario() -> None:
-        db = DatabaseService(":memory:")
-        await db.connect()
-        await db.initialize_schema()
-        ts = "2026-01-02T10:00:00+00:00"
-        await db.insert_aura_ledger_event("1", "u1", "c1", ts, "mission_completed", 15, {})
-        await db.insert_aura_ledger_event("1", "u2", "c2", ts, "mission_completed", 20, {})
-
-        report = await db.fetch_aura_channel_ledger_report("1", "c1", "2026-01-02T00:00:00+00:00", "2026-01-02T23:59:59+00:00")
-        top = await db.fetch_aura_channel_top_users("1", "c1", "2026-01-02T00:00:00+00:00", "2026-01-02T23:59:59+00:00")
-
-        assert report["totals"]["positive"] == 15
-        assert report["totals"]["users_count"] == 1
-        assert [r["user_id"] for r in top] == ["u1"]
-        await db.close()
 
     run(_scenario())
 

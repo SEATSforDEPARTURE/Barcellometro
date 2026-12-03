@@ -4,17 +4,7 @@ import ast
 from pathlib import Path
 
 import pytest
-from tests.test_postgres_schema_repository import LocalExecutor
 from tools.maintenance.bm_postgres_functional import SHARED_SCENARIOS
-
-
-@pytest.mark.parametrize('scenario', SHARED_SCENARIOS, ids=lambda s:s.__name__)
-def test_shared_functional_contract(scenario):
-    db = LocalExecutor()
-    try:
-        asyncio.run(scenario(db))
-    finally:
-        db.conn.close()
 
 
 def test_python_regexes_preserved_in_native_repository():
@@ -23,7 +13,8 @@ def test_python_regexes_preserved_in_native_repository():
         return sorted(ast.unparse(n) for n in ast.walk(tree) if isinstance(n,ast.Call)
                       and isinstance(n.func,ast.Attribute) and isinstance(n.func.value,ast.Name)
                       and n.func.value.id=='re')
-    assert patterns('tests/_legacy_sqlite_reference.py') == patterns('app/services/postgres_repository.py')
+    import json
+    assert json.loads(Path('tests/postgres_repository_contract.json').read_text())['regexes'] == patterns('app/services/postgres_repository.py')
 
 
 @pytest.mark.parametrize('change', [

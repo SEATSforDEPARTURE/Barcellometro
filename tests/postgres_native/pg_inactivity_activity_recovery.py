@@ -4,7 +4,7 @@ import asyncio
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
-from tests._legacy_sqlite_reference import DatabaseService
+from tests.postgres_native.repository import NativeTestRepository as DatabaseService
 from app.services.inactivity_activity_recovery import InactivityActivityRecovery, OVERLAP
 
 
@@ -60,9 +60,9 @@ def message(message_id, user_id, ts, bot=False):
 
 
 async def setup_db(tmp_path, channel_ids=(10, 20)):
-    db = DatabaseService(str(tmp_path / 'recovery.sqlite'))
+    db = DatabaseService()
     await db.connect()
-    await db.initialize_schema()
+    await db.initialize_test_schema()
     bot = Bot()
     for cid in channel_ids:
         bot.channels[cid] = Channel(bot.guild, cid)
@@ -98,7 +98,7 @@ def test_recovery_full_window_deduplicates_live_and_replayed_messages(tmp_path):
             assert bot.channels[20].calls[-1]['after'] >= old.end - OVERLAP
             assert await db.count_table('inactivity_activity_history') == 3
             # Moderation evidence survives ordinary message retention.
-            await db.execute('DELETE FROM messages WHERE message_id = ?', ('101',))
+            await db.execute('DELETE FROM messages WHERE message_id = %s', ('101',))
             assert (await db.fetch_message_counts_by_user_since('1', (now - timedelta(days=30)).isoformat()))[42] == 2
         finally:
             await db.close()

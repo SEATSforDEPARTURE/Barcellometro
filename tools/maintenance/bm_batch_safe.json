@@ -17,59 +17,17 @@
     "tests/test_embed_status_placeholders_registry.py": "376a7b10b64a0ed237320385e97c013b48d5f5ad6dab5fa0a2f4897608f57fe3",
     "tests/test_entitlements.py": "0884075ded66bf53321e01e8ef8b46a0a76ef10534effdfc01c741d4901a8d6d",
     "tests/test_greetings_copy_service.py": "b38aa1ec38f09db428d60f91a47fef53f6a8289f9860ce1218bd2313011a1d94",
-    "tests/test_inactivity_activity_recovery.py": "07cf26ec8e7ae43af587948566b88562bc2d1612ab25ecd7baee97b2b7a873f5",
     "tests/test_qna_session_store.py": "55367c29151ca07b75b3927fe463b49945b9f5ddc954b32d124a43957bf70e3f",
     "tests/test_resoconto_riassunto_source_regressions.py": "5213e6cad9b067c48da69e1cbedd2fb45299ddb99e40eb2e824f6ae3b9fbdad1",
     "tests/test_scheduler_utils.py": "9fea909c6b6f78e37417e452c1e5c1ca2cbf3e439ef461d40fadfd60e96ef891",
     "tests/test_settings_paths_docs.py": "56edb5c89f8da9fa494ca23eec8975cffd579cae60ca5b30940bb5ec5987876d",
     "tests/test_standardized_raw_responses_repo.py": "ccc9bf01d5c0d6b485892e3e9beb13d2f4a40243177567ea41e5b5670b2dca6d",
     "tests/test_summary_footer_semantics.py": "967fe2d9b40eac65136cb53e59215c06e41f890ad87d662a309208424d00ad00",
-    "tests/test_summary_schedule_dst.py": "780a90f5fed8131941b4ef8b4b6dddacbfaf0854bb024b0baa2e3e279cb265ea",
     "tests/test_validate_architecture_residues.py": "0c7fad95c97639a266fc138fbe0cf26e216ec9f4106bc18ae5aea24c57ceeef1",
     "tests/test_validate_project_layout.py": "c6a24899f99422cb22569c7992caf3aee4def898fab923eefd6853fc6cac1a91"
   },
   "schema": 2,
   "families": [
-    {
-      "name": "sqlite-doubles",
-      "qualification": "local",
-      "helpers": {
-        "tests/_sqlite_stub.py": "e386fa5ea872d46f0b7808687c0f5ba704490217096e5f022fb47f6efd318b0f",
-        "pytest.ini": "b160d82f7811555051f8966d8e02750a985227c1d022208c784e606946f2eada"
-      },
-      "members": [
-        {
-          "file": "tests/test_campaign_content_scheduler_and_db.py",
-          "sha256": "8e9e7ee6e8984e730e2d32c5744cfd8c2d3db94e4f8861daecf7aa62bed4a24b",
-          "passed": 4
-        },
-        {
-          "file": "tests/test_member_flow_events_db.py",
-          "sha256": "f36d0198e89ec7b8bb794eda57b869274e6f05ddb52bc2267ec3607dbb0e2e95",
-          "passed": 6
-        },
-        {
-          "file": "tests/test_moderation_actions_db.py",
-          "sha256": "dce3812fb954338cdc743e043a3936610b878b3b11ebc201d12804b1c70f3be8",
-          "passed": 7
-        },
-        {
-          "file": "tests/test_greetings_backfill_service.py",
-          "sha256": "61782e5e737fa444eac63aadb4f813f1d0f779dc1ab19dc0b35c767f47b1e19e",
-          "passed": 1
-        },
-        {
-          "file": "tests/test_voice_sessions_cleanup.py",
-          "sha256": "79d9d129c0dd9281e66af51413e44690d623a2dcdd5f1517ad0069eb3372ceb3",
-          "passed": 3
-        },
-        {
-          "file": "tests/test_scheduled_publications.py",
-          "sha256": "b3a0dc5be1d1db57f88265657b9079a61c1423d3fda3a4075d74009d1f2424d2",
-          "passed": 6
-        }
-      ]
-    },
     {
       "name": "ai-doubles",
       "qualification": "local",
@@ -111,81 +69,6 @@
           "file": "tests/test_time_windows.py",
           "sha256": "230d54b7e8194be4c608cb234500dbabfd7a1ab9147934081a3c94aa776b6505",
           "passed": 1
-        }
-      ]
-    },
-    {
-      "name": "sqlite-real",
-      "qualification": "vps-pending",
-      "helpers": {
-        "pytest.ini": "b160d82f7811555051f8966d8e02750a985227c1d022208c784e606946f2eada"
-      },
-      "members": [
-        {
-          "file": "tests/test_barcello_schedule_db.py",
-          "sha256": "0a5369c4a576be1e0ba490f8fdd88720f5aedb0e573821d56620fae082741196",
-          "passed": 3
-        },
-        {
-          "file": "tests/test_voice_participant_events.py",
-          "sha256": "71c44e6ee866c53d2373b411b08da1a592e5f38de0584b81d46974ed3f129f72",
-          "passed": 1
-        }
-      ]
-    },
-    {
-      "name": "campaign-content",
-      "qualification": "vps-pending",
-      "helpers": {
-        "tests/_ai_test_dependencies.py": "da08c8cdfb983c7b786141757f1d8b2a8d14a23b69b9a2afff779da49e57fc1a",
-        "tests/_sqlite_stub.py": "e386fa5ea872d46f0b7808687c0f5ba704490217096e5f022fb47f6efd318b0f",
-        "pytest.ini": "b160d82f7811555051f8966d8e02750a985227c1d022208c784e606946f2eada"
-      },
-      "members": [
-        {
-          "file": "tests/test_campaign_content_editorial_pipeline.py",
-          "sha256": "adbf90810c60445782d7c100a6090a806d497286e9860640495e532a8b48724e",
-          "passed": 38
-        },
-        {
-          "file": "tests/test_campaign_content_embed_footer.py",
-          "sha256": "a8764422f60454d06dfef83b801a965978f506d9a8b9c6d92f4f7986610969e4",
-          "passed": 30
-        },
-        {
-          "file": "tests/test_campaign_content_news_ai_summarization.py",
-          "sha256": "4a68e130ad6087a450d911f6572e081384be05bddb44566b6d11bf718d57f29b",
-          "passed": 6
-        },
-        {
-          "file": "tests/test_campaign_content_news_descriptions.py",
-          "sha256": "f4cebbf655b5bcf5c5b02fe17361e371825585f45242242be7cb6cd616818f0f",
-          "passed": 4
-        },
-        {
-          "file": "tests/test_campaign_content_news_selection_pipeline.py",
-          "sha256": "086c7c944d78463e1c117340b4bb0ac5ad5601e803ea5dbd52e7a126f26514cf",
-          "passed": 3
-        },
-        {
-          "file": "tests/test_campaign_footer_consistency.py",
-          "sha256": "54543aa8784f068c7d7384de1b0338d7654a516aa935f05f8ed269f97f4e14b8",
-          "passed": 5
-        },
-        {
-          "file": "tests/test_campaign_content_horoscope_resilience.py",
-          "sha256": "9b2ca2cd2c1b653d42465087260421197904fe881ccca98cf769ea8e8c489758",
-          "passed": 8
-        },
-        {
-          "file": "tests/test_campaign_content_news_category_matching.py",
-          "sha256": "cf1b5008a78a4b8675937d7099a8ef832b2d3b3cb07b680d6002d72f53b36bf9",
-          "passed": 10
-        },
-        {
-          "file": "tests/test_campaign_content_news_summaries.py",
-          "sha256": "e4c62d5e2beab0248bfb9898e132bfe73b67ca3710985034b6ed22d6f395a9d0",
-          "passed": 5
         }
       ]
     },

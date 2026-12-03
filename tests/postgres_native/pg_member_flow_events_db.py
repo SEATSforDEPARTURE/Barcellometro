@@ -3,18 +3,19 @@ from __future__ import annotations
 import asyncio
 
 
-from tests._legacy_sqlite_reference import DatabaseService
+from tests.postgres_native.repository import NativeTestRepository as DatabaseService
+from tests.postgres_native.repository import open_test_repository
 
 
 def test_member_flow_events_schema_is_created(tmp_path) -> None:
     async def _run() -> None:
-        db = DatabaseService(str(tmp_path / "test.sqlite"))
+        db = DatabaseService()
         await db.connect()
-        await db.initialize_schema()
+        await db.initialize_test_schema()
 
-        columns = await db.fetchall("PRAGMA table_info(member_flow_events)")
+        columns = await db.fetchall("SELECT column_name AS name FROM information_schema.columns WHERE table_schema='public' AND table_name='member_flow_events' ORDER BY ordinal_position")
         column_names = [row["name"] for row in columns]
-        indexes = await db.fetchall("PRAGMA index_list(member_flow_events)")
+        indexes = await db.fetchall("SELECT indexname AS name FROM pg_indexes WHERE schemaname='public' AND tablename='member_flow_events'")
         index_names = {row["name"] for row in indexes}
 
         assert column_names == [
@@ -45,9 +46,9 @@ def test_member_flow_events_schema_is_created(tmp_path) -> None:
 
 def test_member_flow_events_insert_count_visibility_and_idempotency(tmp_path) -> None:
     async def _run() -> None:
-        db = DatabaseService(str(tmp_path / "test.sqlite"))
+        db = DatabaseService()
         await db.connect()
-        await db.initialize_schema()
+        await db.initialize_test_schema()
 
         first = await db.insert_member_flow_event(
             guild_id="1",
@@ -106,9 +107,9 @@ def test_member_flow_events_insert_count_visibility_and_idempotency(tmp_path) ->
 
 def test_member_flow_events_support_hidden_unban_records(tmp_path) -> None:
     async def _run() -> None:
-        db = DatabaseService(str(tmp_path / "test.sqlite"))
+        db = DatabaseService()
         await db.connect()
-        await db.initialize_schema()
+        await db.initialize_test_schema()
 
         event = await db.insert_member_flow_event(
             guild_id="1",
@@ -140,53 +141,17 @@ def test_member_flow_events_support_hidden_unban_records(tmp_path) -> None:
     asyncio.run(_run())
 
 
-def test_initialize_schema_migrates_member_flow_events_to_support_unban(tmp_path) -> None:
+def test_native_schema_preserves_historical_ban_and_accepts_unban(tmp_path) -> None:
     async def _run() -> None:
-        db_path = tmp_path / "legacy.sqlite"
-        db = DatabaseService(str(db_path))
-        await db.connect()
-        await db.execute(
-            """
-            CREATE TABLE member_flow_events (
-                id TEXT PRIMARY KEY,
-                guild_id TEXT NOT NULL,
-                user_id TEXT NOT NULL,
-                event_type_key TEXT NOT NULL CHECK (
-                    event_type_key IN (
-                        'join',
-                        'leave',
-                        'kick',
-                        'ban',
-                        'tempban',
-                        'grace',
-                        'inactive_kick',
-                        'inactive_tempban',
-                        'inactive_grace'
-                    )
-                ),
-                occurred_at TEXT NOT NULL,
-                moderator_id TEXT NULL,
-                reason TEXT NULL,
-                duration_seconds INTEGER NULL,
-                expires_at TEXT NULL,
-                source TEXT NOT NULL,
-                source_ref TEXT NULL,
-                operation_id TEXT NULL,
-                visible_in_greetings INTEGER NOT NULL DEFAULT 1,
-                metadata_json TEXT NOT NULL DEFAULT '{}'
-            )
-            """,
-        )
+        db = await open_test_repository()
         await db.execute(
             """
             INSERT INTO member_flow_events (
                 id, guild_id, user_id, event_type_key, occurred_at, source, source_ref, visible_in_greetings, metadata_json
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
             """,
             ("evt-1", "1", "42", "ban", "2026-03-20T10:00:00+00:00", "legacy", "legacy:ban-1", 1, "{}"),
         )
-
-        await db.initialize_schema()
 
         migrated = await db.insert_member_flow_event(
             guild_id="1",
@@ -213,9 +178,9 @@ def test_initialize_schema_migrates_member_flow_events_to_support_unban(tmp_path
 
 def test_member_flow_events_recent_visible_departures_and_operation_id(tmp_path) -> None:
     async def _run() -> None:
-        db = DatabaseService(str(tmp_path / "test.sqlite"))
+        db = DatabaseService()
         await db.connect()
-        await db.initialize_schema()
+        await db.initialize_test_schema()
 
         operation_id = "inactive-op-123"
         await db.insert_member_flow_event(
@@ -266,9 +231,9 @@ def test_member_flow_events_recent_visible_departures_and_operation_id(tmp_path)
 
 def test_member_flow_events_can_be_hidden_without_deleting_backend_timeline(tmp_path) -> None:
     async def _run() -> None:
-        db = DatabaseService(str(tmp_path / "test.sqlite"))
+        db = DatabaseService()
         await db.connect()
-        await db.initialize_schema()
+        await db.initialize_test_schema()
 
         await db.insert_member_flow_event(
             guild_id="91",
@@ -296,7 +261,7 @@ def test_member_flow_events_can_be_hidden_without_deleting_backend_timeline(tmp_
             """
             SELECT event_type_key, visible_in_greetings
             FROM member_flow_events
-            WHERE guild_id = ? AND user_id = ?
+            WHERE guild_id = %s AND user_id = %s
             ORDER BY occurred_at ASC
             """,
             ("91", "12"),

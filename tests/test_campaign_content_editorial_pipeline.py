@@ -26,7 +26,6 @@ from app.services.campaign_content_formatter import (
     build_weather_embeds,
 )
 from app.services.campaign_content_service import CampaignContentService
-from tests._legacy_service_fixture import LegacyServiceFixture as DatabaseService
 from app.shared.discord.embed_limits import (
     DISCORD_MAX_EMBED_TOTAL_CHARS,
     compute_embed_text_size,

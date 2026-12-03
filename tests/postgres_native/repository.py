@@ -22,6 +22,7 @@ class NativeTestRepository(PostgresRepository):
         self._test_name = 'barcellometro_test_reg_' + uuid4().hex
         self._admin_dsn = make_conninfo(dsn, dbname='postgres')
         self._created = False
+        self.statements = []
         super().__init__(DatabaseConfig(backend='postgresql',
                                        postgres_dsn=make_conninfo(dsn, dbname=self._test_name),
                                        pool_min=1, pool_max=2,
@@ -60,3 +61,26 @@ class NativeTestRepository(PostgresRepository):
         if self._created:
             await self._admin(create=False)
             self._created = False
+
+    async def execute(self, query, params=()):
+        self.statements.append((query, params))
+        return await super().execute(query, params)
+
+    async def fetchone(self, query, params=()):
+        self.statements.append((query, params))
+        return await super().fetchone(query, params)
+
+    async def fetchall(self, query, params=()):
+        self.statements.append((query, params))
+        return await super().fetchall(query, params)
+
+
+async def open_test_repository():
+    db = NativeTestRepository()
+    await db.connect()
+    try:
+        await db.initialize_test_schema()
+    except BaseException:
+        await db.close()
+        raise
+    return db

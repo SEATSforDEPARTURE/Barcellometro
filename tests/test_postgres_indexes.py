@@ -4,7 +4,6 @@ from pathlib import Path
 
 import pytest
 from tools.maintenance import bm_postgres_indexes as indexes
-from tests.test_postgres_schema_repository import LocalExecutor
 
 
 class FakeConn:
@@ -101,23 +100,3 @@ def test_interrupted_build_can_be_repaired_only_explicitly():
     drops = [q for q in conn.writes if q.startswith('DROP')]
     assert drops == ['DROP INDEX CONCURRENTLY public.' + indexes.INDEXES[1][0]]
     assert all(row['indisvalid'] for row in conn.rows.values())
-
-
-def test_barcello_existing_primary_key_covers_reversed_order():
-    source = Path('app/services/postgres_schema_v1.py').read_text()
-    assert 'window_end_ts TEXT COLLATE "C" NOT NULL' in source
-    assert 'PRIMARY KEY (guild_id, channel_id, window_minutes, window_end_ts)' in source
-    db = LocalExecutor()
-    async def verify():
-        for ts, score in [('2026-01-03', 30), ('2026-01-01', 10), ('2026-01-02', 20)]:
-            await db.put_barcello_snapshot(guild_id='g',channel_id='c',window_minutes=60,
-                window_end_ts=ts,score=score,reasons_json='{}',metrics_json='{}',computed_ts=ts)
-        rows = await db.get_barcello_snapshots_before('g','c',60,'2026-01-03',limit=2)
-        assert [r['score'] for r in rows] == [20,10]
-        row = await db.get_barcello_snapshot_before('g','c',60,'2026-01-03')
-        assert row['score'] == 20
-        assert all('DESC NULLS FIRST' in sql for sql, _ in db.statements[-2:])
-    try:
-        asyncio.run(verify())
-    finally:
-        db.conn.close()

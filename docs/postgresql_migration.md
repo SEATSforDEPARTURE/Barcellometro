@@ -653,3 +653,30 @@ SQL dialect. The first run of the converted cases must be verified on the VPS.
 No production data, schema, credentials, backup files or running services are
 changed by the code patch. The old installed package may remain in an existing
 venv until explicitly uninstalled; new installations no longer require it.
+
+### BM-0023 — Remove the historical test repository and SQL adaptation
+
+The retired SQLite application repository and its service fixture are removed
+from `tests/`. The former SQLite-backed `LocalExecutor` is also removed.
+The historical method signatures and Python regex expressions are retained
+as a static JSON contract (`tests/postgres_repository_contract.json`), not
+an executable database backend. Native schema tests compare actual PostgreSQL
+catalog columns, identities, unique keys, foreign keys and indexes to the
+frozen source migration inventory.
+
+The private native regression gate now covers 116 cases in 22 modules
+(85 additional cases). The remaining unit tests keep their existing mocks
+and do not need a database server. SQL in converted fixtures uses native
+Psycopg binding; the test repository logs SQL only for existing assertions,
+without adapting it. The obsolete SQLite in-place schema upgrade test is
+replaced by the equivalent application regression on the current native schema:
+a historic ban remains present and a new unban can be inserted. All other
+scenario names are retained except the renamed native schema and AI smoke
+checks. The release gate rejects missing, skipped, failed or xfailed cases.
+
+SQLite remains solely for historic migration, backup/recovery tooling and its
+tests, and explicit negative checks that the runtime rejects SQLite. No old
+DB files, snapshots, dependencies installed in the existing venv or production
+configuration are deleted. Obsolete batch families with missing source files
+are removed from the historical qualification manifest; no unverified group
+is enabled. The native regression gate must pass on the VPS before publication.

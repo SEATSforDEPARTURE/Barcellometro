@@ -1,0 +1,7929 @@
+{
+  "methods": {
+    "_normalize_member_flow_event_row": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "row",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "_normalize_trigger_phrase_row": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "row",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "_parse_allowed_role_ids": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "raw",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "_serialize_allowed_role_ids": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "allowed_role_ids",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "_validate_hhmm": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "value",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "add_temp_ban": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "user_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "unban_at",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "reason",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "add_trigger_phrase": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "phrase",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "match_mode",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "case_sensitive",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "embed_color",
+        "POSITIONAL_OR_KEYWORD",
+        "None"
+      ],
+      [
+        "cooldown_seconds",
+        "POSITIONAL_OR_KEYWORD",
+        "None"
+      ],
+      [
+        "allowed_role_ids",
+        "POSITIONAL_OR_KEYWORD",
+        "None"
+      ]
+    ],
+    "assign_aura_mission": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "user_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "mission_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "assigned_at",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "due_date",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "reward_points",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "meta",
+        "KEYWORD_ONLY",
+        "None"
+      ]
+    ],
+    "aura_ledger_event_already_recorded": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "user_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "reason_code",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "message_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "source_event",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "mission_id",
+        "KEYWORD_ONLY",
+        "None"
+      ]
+    ],
+    "clear_channel_summary_schedules": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "clear_qna_bonus": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "user_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "clear_server_summary_schedules": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "clear_user_ban_state": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "user_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "close_open_voice_sessions": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "ended_ts",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "source",
+        "KEYWORD_ONLY",
+        "None"
+      ],
+      [
+        "started_before_ts",
+        "KEYWORD_ONLY",
+        "None"
+      ]
+    ],
+    "complete_aura_mission": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "user_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "mission_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "assigned_at",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "completed_at",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "count_active_users_in_range_single_channel": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "start_ts",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "end_ts",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "count_audio_notes_for_user_in_range": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "author_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "start_ts",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "end_ts",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "count_enabled_channels": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "count_guild_good_morning_before": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "day_iso",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "before_ts",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "keywords",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "count_member_flow_events_for_user": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "user_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "event_type_key",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "visible_only",
+        "KEYWORD_ONLY",
+        "True"
+      ]
+    ],
+    "count_message_send_log_since": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "since_iso",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "count_messages_in_range_single_channel": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "start_ts",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "end_ts",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "count_recent_user_messages_with_same_content": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "user_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "content",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "until_ts",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "lookback_minutes",
+        "KEYWORD_ONLY",
+        "5"
+      ]
+    ],
+    "count_sent_today": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "day_yyyymmdd",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "count_table": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "table_name",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "count_user_distinct_channels_for_day": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "user_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "day_iso",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "count_user_messages_for_day": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "user_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "day_iso",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "count_user_messages_in_range": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "user_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "start_ts",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "end_ts",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_ids",
+        "KEYWORD_ONLY",
+        "None"
+      ]
+    ],
+    "create_campaign_content_config": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "service_type",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "enabled",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "time_local",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "interval_minutes",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "embed_title",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "embed_color",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "sources_json",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "categories_json",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "extras_json",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "next_run_at",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "create_channel_summary_schedule": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "schedule_type",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "embed_section",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "start_ts",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "end_ts",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "publish_at",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "repeat_every_value",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "repeat_every_unit",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "created_by",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "create_message_campaign": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "campaign_type",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "name",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "text",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "text_green",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "text_yellow",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "text_red",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "text_black",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "enabled",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "start_time_local",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "interval_minutes",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "jitter_seconds",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "only_if_idle_minutes",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "mood_mode",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "next_run_at",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "created_by",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "embed_title",
+        "KEYWORD_ONLY",
+        "None"
+      ],
+      [
+        "embed_color",
+        "KEYWORD_ONLY",
+        "None"
+      ]
+    ],
+    "create_server_summary_schedule": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "schedule_type",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "start_ts",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "end_ts",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "publish_at",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "repeat_every_value",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "repeat_every_unit",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "created_by",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "enabled",
+        "KEYWORD_ONLY",
+        "True"
+      ]
+    ],
+    "create_trigger_barcello_schedule": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "publish_at",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "next_run_at",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "every_minutes",
+        "KEYWORD_ONLY",
+        "0"
+      ],
+      [
+        "enabled",
+        "KEYWORD_ONLY",
+        "True"
+      ],
+      [
+        "embed_title",
+        "KEYWORD_ONLY",
+        "None"
+      ]
+    ],
+    "delete_all_inactivity_role_regress_policies": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "delete_channel_summary_schedule": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "schedule_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "delete_inactivity_role_policy": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "role_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "delete_inactivity_role_regress_policy": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "role_to_regress",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "delete_reaction": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "message_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "user_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "emoji",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "delete_role_policies": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "role_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "delete_role_policy": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "role_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "command",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "delete_server_summary_schedule": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "schedule_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "delete_setting": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "key",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "delete_trigger_barcello_quiet_hours": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "delete_trigger_barcello_schedule": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "schedule_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "delete_trigger_phrase_global_milestone": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "threshold_count",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "delete_trigger_phrase_global_user_custom_text": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "user_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "delete_trigger_phrase_milestone": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "phrase_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "threshold_count",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "delete_user_policies": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "user_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "delete_user_policy": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "user_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "command",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "due_campaign_content_configs": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "now_iso",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "due_message_campaigns": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "now_iso",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "earliest_event_ts": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "end_voice_session": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "voice_session_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "ended_ts",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "expire_aura_missions": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "user_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "now_ts",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "extend_user_grace": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "user_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "ts_iso",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "fetch_aura_channel_avg_user_karma_score": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "start_ts",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "end_ts",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "fetch_aura_channel_ledger_report": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "start_ts",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "end_ts",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "fetch_aura_channel_mission_stats": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "start_ts",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "end_ts",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "fetch_aura_channel_top_users": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "start_ts",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "end_ts",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "limit",
+        "KEYWORD_ONLY",
+        "10"
+      ]
+    ],
+    "fetch_aura_channel_users_with_history_before": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "before_ts",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "user_ids",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "fetch_aura_ledger_aggregate": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "user_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "start_ts",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "end_ts",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "fetch_aura_ledger_events": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "user_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "start_ts",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "end_ts",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "fetch_aura_ledger_events_for_guild": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "start_ts",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "end_ts",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "fetch_aura_ledger_report": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "start_ts",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "end_ts",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "fetch_aura_metrics": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "user_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "start_ts",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "end_ts",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "KEYWORD_ONLY",
+        "None"
+      ]
+    ],
+    "fetch_aura_mission_stats": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "start_ts",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "end_ts",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "fetch_aura_user_reason_totals": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "user_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "start_ts",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "end_ts",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "fetch_barcello_feedback": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "time_from",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "time_to",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "fetch_distinct_authors_in_range_channel": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "start_ts",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "end_ts",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "fetch_enabled_channels": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "fetch_events_in_range": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "start_ts",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "end_ts",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "limit",
+        "KEYWORD_ONLY",
+        "1000"
+      ]
+    ],
+    "fetch_inactivity_checkpoints": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "fetch_inactivity_user_states": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "user_ids",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "fetch_last_message_info_by_user_guild": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "fetch_last_message_ts_by_user_guild": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "fetch_last_privacy_event_before": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "ts",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "fetch_latest_archetype_profile": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "user_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "period_days",
+        "POSITIONAL_OR_KEYWORD",
+        "90"
+      ]
+    ],
+    "fetch_latest_aura_result": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "user_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "period_start",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "period_end",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "KEYWORD_ONLY",
+        "None"
+      ]
+    ],
+    "fetch_latest_aura_result_covering_window": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "user_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "period_start",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "period_end",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "KEYWORD_ONLY",
+        "None"
+      ]
+    ],
+    "fetch_latest_message_in_range": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "start_ts",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "end_ts",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "fetch_latest_voice_participant_join": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "voice_channel_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "user_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "before_ts",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "fetch_message_author_id": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "message_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "fetch_message_authors_by_ids": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "message_ids",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "fetch_message_by_id": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "message_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "fetch_message_counts_by_user_since": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "since_ts",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "fetch_message_timestamps_in_range_single_channel": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "start_ts",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "end_ts",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "fetch_messages_in_range": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "start_ts",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "end_ts",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "limit",
+        "KEYWORD_ONLY",
+        "1000"
+      ]
+    ],
+    "fetch_messages_in_range_time_bucketed": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "start_ts",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "end_ts",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "buckets",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "per_bucket_limit",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "include_bots",
+        "KEYWORD_ONLY",
+        "True"
+      ]
+    ],
+    "fetch_nearest_message_id": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "ts",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "fetch_nearest_message_id_in_range": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "start_ts",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "end_ts",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "ts",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "fetch_qna_conversation_between_users": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "user_a_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "question",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "start_ts",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "end_ts",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "limit",
+        "KEYWORD_ONLY",
+        "12"
+      ]
+    ],
+    "fetch_qna_messages": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "start_ts",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "end_ts",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "limit",
+        "KEYWORD_ONLY",
+        "12"
+      ],
+      [
+        "user_id",
+        "KEYWORD_ONLY",
+        "None"
+      ],
+      [
+        "topic",
+        "KEYWORD_ONLY",
+        "None"
+      ],
+      [
+        "candidate_pool_limit",
+        "KEYWORD_ONLY",
+        "None"
+      ]
+    ],
+    "fetch_qna_user_stats": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "user_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "start_ts",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "end_ts",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "fetch_recent_active_users": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "ts",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "minutes",
+        "POSITIONAL_OR_KEYWORD",
+        "30"
+      ]
+    ],
+    "fetch_role_policies": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "role_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "fetch_role_policy": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "role_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "command",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "fetch_usage_counter": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "user_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "command",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "window_date",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "fetch_user_channels_in_range": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "user_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "start_ts",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "end_ts",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "fetch_user_counts_in_range_channel": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "start_ts",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "end_ts",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "fetch_user_display_name": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "user_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "fetch_user_last_message_in_channel_since": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "since_ts",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "fetch_user_last_message_in_range_channel": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "start_ts",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "end_ts",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "fetch_user_messages_in_range": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "user_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "start_ts",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "end_ts",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_ids",
+        "KEYWORD_ONLY",
+        "None"
+      ]
+    ],
+    "fetch_user_policies": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "user_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "fetch_user_policy": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "user_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "command",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "fetch_user_timestamps_in_range_channel": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "start_ts",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "end_ts",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "fetch_voice_participant_events_in_range": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "voice_channel_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "start_ts",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "end_ts",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "fetch_voice_sessions_in_range": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "voice_channel_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "start_ts",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "end_ts",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "find_member_flow_event_by_source_ref": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "source",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "source_ref",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "find_voice_ingest_bots_for_voice_channel": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "voice_channel_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "get_active_voice_session": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "voice_channel_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "get_activity_channel_status": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "get_aura_policy": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "get_barcello_daily_color_stats": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "day_date",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "color",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "get_barcello_last_notified": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "color",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "get_barcello_last_seen_for_color": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "color",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "get_barcello_snapshot": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "window_minutes",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "window_end_ts",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "get_barcello_snapshot_before": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "window_minutes",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "window_end_ts",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "get_barcello_snapshot_by_end": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "window_minutes",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "window_end_ts",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "get_barcello_snapshots_before": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "window_minutes",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "window_end_ts",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "limit",
+        "KEYWORD_ONLY",
+        "48"
+      ]
+    ],
+    "get_barcello_trigger_state": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "get_cache": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "key",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "get_campaign_content_config": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "config_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "get_campaign_content_config_by_service": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "service_type",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "get_campaign_content_message": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "message_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "get_channel_coverage": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "get_channel_last_activity": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "get_channel_name_map": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "get_channel_summary_auto_enabled": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "get_channel_summary_schedule": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "schedule_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "get_daily_report_config": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "get_daily_report_pagination_state": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "message_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "get_inactivity_config": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "get_inactivity_dm_delivery_stats": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "get_inactivity_user_state": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "user_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "get_last_privacy_event": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "voice_channel_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "get_latest_inactivity_dm_delivery": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "user_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "event_type",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "get_latest_users_dm_delivery": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "user_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "event_type",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "get_matching_phrases": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "get_matching_phrases_guild": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "get_member_name_map": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "get_message_campaign": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "campaign_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "get_message_channel_status": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "get_next_hobby": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "not_used_since_iso",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "get_phrase_user_stats": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "phrase_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "user_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "get_qna_bonus": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "user_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "get_qna_session_history": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "user_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "now_iso",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "get_rotation_state": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "get_server_summary_auto_enabled": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "get_server_summary_schedule": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "schedule_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "get_server_summary_target_channel": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "get_setting": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "key",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "get_trigger_barcello_publish_anchor": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "get_trigger_barcello_quiet_hours": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "get_trigger_barcello_schedule": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "schedule_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "get_trigger_enabled": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "trigger_key",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "get_trigger_enabled_any_channel": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "trigger_key",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "get_trigger_enabled_global": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "trigger_key",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "scope_channel_id",
+        "KEYWORD_ONLY",
+        "'__guild__'"
+      ]
+    ],
+    "get_trigger_phrase_by_id": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "phrase_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "get_trigger_phrase_global_milestone": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "threshold_count",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "get_trigger_phrase_global_milestones_enabled": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "get_trigger_phrase_global_user_custom_text": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "user_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "get_trigger_phrase_milestone": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "phrase_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "threshold_count",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "get_trigger_phrase_stats_summary": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "phrase_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "get_trigger_state": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "trigger_key",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "get_trigger_state_any_channel": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "trigger_key",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "scope_channel_id",
+        "KEYWORD_ONLY",
+        "'__guild__'"
+      ]
+    ],
+    "get_usage": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "user_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "command",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "window_date",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "get_users_dm_config": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "get_users_dm_delivery_stats": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "has_aura_channel_history_before": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "before_ts",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "has_inactivity_activity_after": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "user_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "since_ts",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "hide_member_flow_events": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "user_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "event_type_keys",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "since_iso",
+        "KEYWORD_ONLY",
+        "None"
+      ],
+      [
+        "operation_id",
+        "KEYWORD_ONLY",
+        "None"
+      ]
+    ],
+    "increment_barcello_daily_color": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "day_date",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "color",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "ts",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "increment_phrase_user_stats": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "phrase_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "user_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "ts",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "message_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "increment_usage": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "user_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "command",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "window_date",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "ts",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "insert_aura_ledger_event": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "user_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "ts",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "reason_code",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "delta_points",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "meta",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "event_id",
+        "KEYWORD_ONLY",
+        "None"
+      ]
+    ],
+    "insert_barcello_feedback": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "created_at",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "snapshot_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "rater_user_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "verdict",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "reason",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "delta_target",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "score_pred",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "profile",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "insert_event": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "ts",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "event_type",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "platform",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "actor_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "target_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "meta",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "insert_member_flow_event": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "user_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "event_type_key",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "occurred_at",
+        "KEYWORD_ONLY",
+        "None"
+      ],
+      [
+        "moderator_id",
+        "KEYWORD_ONLY",
+        "None"
+      ],
+      [
+        "reason",
+        "KEYWORD_ONLY",
+        "None"
+      ],
+      [
+        "duration_seconds",
+        "KEYWORD_ONLY",
+        "None"
+      ],
+      [
+        "expires_at",
+        "KEYWORD_ONLY",
+        "None"
+      ],
+      [
+        "source",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "source_ref",
+        "KEYWORD_ONLY",
+        "None"
+      ],
+      [
+        "operation_id",
+        "KEYWORD_ONLY",
+        "None"
+      ],
+      [
+        "visible_in_greetings",
+        "KEYWORD_ONLY",
+        "True"
+      ],
+      [
+        "metadata",
+        "KEYWORD_ONLY",
+        "None"
+      ]
+    ],
+    "insert_message": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "message_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "author_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "ts",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "content",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "reply_to_message_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "mentions",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "attachments",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "embeds",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "insert_reaction": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "message_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "user_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "emoji",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "ts",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "insert_send_log": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "campaign_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "sent_at",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "status",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "reason",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "error",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "insert_user_hobby": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "user_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "user_name",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "hobby",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "source_channel_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "source_message_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "source_created_at",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "insert_voice_participant_event": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "event_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "voice_channel_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "user_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "username",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "event_type",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "ts",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "from_channel_id",
+        "KEYWORD_ONLY",
+        "None"
+      ],
+      [
+        "to_channel_id",
+        "KEYWORD_ONLY",
+        "None"
+      ],
+      [
+        "meta",
+        "KEYWORD_ONLY",
+        "None"
+      ]
+    ],
+    "is_channel_enabled": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "last_seen_by_user_in_channel": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "since_ts",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "latest_event_ts": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "list_active_bans": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "limit",
+        "KEYWORD_ONLY",
+        "25"
+      ],
+      [
+        "created_from_iso",
+        "KEYWORD_ONLY",
+        "None"
+      ],
+      [
+        "created_to_iso",
+        "KEYWORD_ONLY",
+        "None"
+      ]
+    ],
+    "list_active_grace_users": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "now_iso",
+        "KEYWORD_ONLY",
+        "None"
+      ],
+      [
+        "created_from_iso",
+        "KEYWORD_ONLY",
+        "None"
+      ],
+      [
+        "created_to_iso",
+        "KEYWORD_ONLY",
+        "None"
+      ]
+    ],
+    "list_active_tempbans": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "now_iso",
+        "KEYWORD_ONLY",
+        "None"
+      ],
+      [
+        "created_from_iso",
+        "KEYWORD_ONLY",
+        "None"
+      ],
+      [
+        "created_to_iso",
+        "KEYWORD_ONLY",
+        "None"
+      ]
+    ],
+    "list_aura_missions_for_user": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "user_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "start_ts",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "end_ts",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "list_barcello_feedback": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "days",
+        "POSITIONAL_OR_KEYWORD",
+        "30"
+      ]
+    ],
+    "list_barcello_recovery_armed_channels": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "list_campaign_content_configs": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "include_disabled",
+        "KEYWORD_ONLY",
+        "True"
+      ]
+    ],
+    "list_campaign_content_configs_by_service": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "service_type",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "KEYWORD_ONLY",
+        "None"
+      ],
+      [
+        "include_disabled",
+        "KEYWORD_ONLY",
+        "True"
+      ]
+    ],
+    "list_campaign_content_recurring_schedule_runs": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "service_type",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "after_iso",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "list_campaign_guilds": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "list_channel_summary_schedules": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "list_custom_campaigns_enabled": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "list_due_channel_summary_schedules": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "now_iso",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "list_due_manual_grace": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "now_iso",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "list_due_server_summary_schedules": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "now_iso",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "list_due_temp_unbans": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "now_iso",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "list_due_trigger_barcello_schedules": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "now_iso",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "list_enabled_activity_channels": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "list_enabled_daily_report_channels": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "list_enabled_message_channels": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "list_enabled_trigger_channels": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "trigger_key",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "list_inactivity_banned_states": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "list_inactivity_dm_delivery_events": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "limit",
+        "KEYWORD_ONLY",
+        "10"
+      ]
+    ],
+    "list_inactivity_role_policies": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "list_inactivity_role_regress_policies": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "list_member_flow_events_by_operation_id": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "operation_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "list_message_campaigns": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "include_disabled",
+        "KEYWORD_ONLY",
+        "True"
+      ]
+    ],
+    "list_recent_kicked_users": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "limit",
+        "KEYWORD_ONLY",
+        "25"
+      ]
+    ],
+    "list_recent_messages_for_hobbies": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "limit",
+        "POSITIONAL_OR_KEYWORD",
+        "60"
+      ]
+    ],
+    "list_recent_visible_departures": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "user_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "since_iso",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "list_role_policies": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "list_server_summary_schedules": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "list_trigger_barcello_schedules": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "POSITIONAL_OR_KEYWORD",
+        "None"
+      ]
+    ],
+    "list_trigger_phrase_global_milestones": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "list_trigger_phrase_global_user_custom_texts": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "list_trigger_phrase_milestones": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "phrase_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "list_trigger_phrase_user_stats": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "phrase_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "limit",
+        "POSITIONAL_OR_KEYWORD",
+        "10"
+      ]
+    ],
+    "list_trigger_phrases": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "list_trigger_phrases_guild": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "list_triggers": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "list_user_policies": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "list_users_dm_delivery_events": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "limit",
+        "KEYWORD_ONLY",
+        "10"
+      ]
+    ],
+    "log_inactivity_dm_delivery": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "user_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "event_type",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "outcome",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "reason",
+        "KEYWORD_ONLY",
+        "None"
+      ],
+      [
+        "sent_at",
+        "KEYWORD_ONLY",
+        "None"
+      ],
+      [
+        "error_summary",
+        "KEYWORD_ONLY",
+        "None"
+      ],
+      [
+        "metadata",
+        "KEYWORD_ONLY",
+        "None"
+      ]
+    ],
+    "log_moderation_action": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "user_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "moderator_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "action_type",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "reason",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "duration_seconds",
+        "KEYWORD_ONLY",
+        "None"
+      ],
+      [
+        "expires_at",
+        "KEYWORD_ONLY",
+        "None"
+      ],
+      [
+        "metadata",
+        "KEYWORD_ONLY",
+        "None"
+      ]
+    ],
+    "log_users_dm_delivery": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "user_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "event_type",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "outcome",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "reason",
+        "KEYWORD_ONLY",
+        "None"
+      ],
+      [
+        "sent_at",
+        "KEYWORD_ONLY",
+        "None"
+      ],
+      [
+        "error_summary",
+        "KEYWORD_ONLY",
+        "None"
+      ],
+      [
+        "metadata",
+        "KEYWORD_ONLY",
+        "None"
+      ]
+    ],
+    "mark_channel_summary_schedule_sent": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "schedule_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "mark_daily_report_sent": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "local_date_str",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "local_time_str",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "sent_kind",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "mark_hobby_used": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "user_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "hobby",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "source_message_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "mark_message_deleted": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "message_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "mark_server_summary_schedule_sent": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "schedule_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "mark_trigger_barcello_schedule_run": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "schedule_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "run_at",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "sent",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "next_run_at",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "keep_enabled",
+        "KEYWORD_ONLY",
+        "True"
+      ]
+    ],
+    "mark_user_kicked": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "user_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "ts_iso",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "mark_user_reminded": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "user_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "ts_iso",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "message_exists": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "message_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "message_exists_in_channel": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "message_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "prune_events": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "cutoff_ts",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "prune_inactivity_history": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "cutoff_ts",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "prune_messages": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "cutoff_ts",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "put_barcello_message_classifications": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "window_end_ts",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "items_json",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "put_barcello_snapshot": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "window_minutes",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "window_end_ts",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "score",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "reasons_json",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "metrics_json",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "computed_ts",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "put_barcello_window_analysis": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "window_end_ts",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "window_minutes",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "metrics_json",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "reasons_json",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "record_inactivity_history": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "rows",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "remove_inactivity_checkpoint": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "remove_temp_ban": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "user_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "remove_trigger_phrase": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "phrase",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "remove_trigger_phrase_by_id": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "phrase_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "remove_trigger_phrase_guild": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "phrase",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "revoke_user_grace_state": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "user_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "now_iso",
+        "KEYWORD_ONLY",
+        "None"
+      ]
+    ],
+    "save_inactivity_checkpoint": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "start_ts",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "end_ts",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "search_channel_messages": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "query_text",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "limit",
+        "POSITIONAL_OR_KEYWORD",
+        "60"
+      ],
+      [
+        "candidate_pool",
+        "POSITIONAL_OR_KEYWORD",
+        "300"
+      ],
+      [
+        "min_content_length",
+        "POSITIONAL_OR_KEYWORD",
+        "0"
+      ]
+    ],
+    "search_guild_messages": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "query_text",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "limit",
+        "KEYWORD_ONLY",
+        "60"
+      ],
+      [
+        "candidate_pool",
+        "KEYWORD_ONLY",
+        "300"
+      ],
+      [
+        "min_content_length",
+        "KEYWORD_ONLY",
+        "0"
+      ]
+    ],
+    "set_activity_channel_enabled": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "enabled",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "set_barcello_last_notified": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "color",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "ts",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "set_barcello_last_seen_for_color": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "color",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "ts",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "set_cache": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "key",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "value",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "ttl_seconds",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "set_campaign_content_enabled": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "config_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "enabled",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "set_channel_enabled": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "enabled",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "set_channel_summary_auto_enabled": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "enabled",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "set_daily_report_enabled": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "enabled",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "set_daily_report_time": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "send_time_local",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "set_inactivity_auto_enabled": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "auto_enabled",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "set_inactivity_dm_reminders_enabled": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "enabled",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "set_inactivity_enabled": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "enabled",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "set_inactivity_role_regress_enabled": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "enabled",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "set_message_campaign_enabled": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "campaign_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "enabled",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "set_message_channel_enabled": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "enabled",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "set_notify_card_enabled": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "enabled",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "set_notify_channel": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "set_qna_bonus": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "user_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "bonus",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "expires_at",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "set_rotation_state": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "last_campaign_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "set_server_summary_auto_enabled": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "enabled",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "set_server_summary_target_channel": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "set_setting": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "key",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "value",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "set_trigger_enabled": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "trigger_key",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "enabled",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "set_trigger_enabled_global": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "trigger_key",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "enabled",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "scope_channel_id",
+        "KEYWORD_ONLY",
+        "'__guild__'"
+      ]
+    ],
+    "set_trigger_phrase_global_milestone": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "threshold_count",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "template_text",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "set_trigger_phrase_global_milestones_enabled": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "enabled",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "set_trigger_state": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "trigger_key",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "state",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "set_trigger_state_global": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "trigger_key",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "state",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "scope_channel_id",
+        "KEYWORD_ONLY",
+        "'__guild__'"
+      ]
+    ],
+    "set_users_dm_enabled": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "enabled",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "soft_delete_campaign_content_config": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "config_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "soft_delete_message_campaign": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "campaign_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "start_voice_session": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "voice_session_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "voice_channel_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "started_ts",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "meta",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "sum_aura_points": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "user_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "KEYWORD_ONLY",
+        "None"
+      ]
+    ],
+    "top_authors_in_channel_range": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "start_ts",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "end_ts",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "limit",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "update_barcello_candidate_state": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "candidate_color",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "candidate_since_ts",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "update_barcello_recovery_state": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "recovery_armed",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "recovery_from",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "recovery_armed_ts",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "last_recovery_notified_ts",
+        "KEYWORD_ONLY",
+        "None"
+      ]
+    ],
+    "update_campaign_content_config": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "config_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "KEYWORD_ONLY",
+        "None"
+      ],
+      [
+        "time_local",
+        "KEYWORD_ONLY",
+        "None"
+      ],
+      [
+        "interval_minutes",
+        "KEYWORD_ONLY",
+        "None"
+      ],
+      [
+        "embed_title",
+        "KEYWORD_ONLY",
+        "None"
+      ],
+      [
+        "embed_color",
+        "KEYWORD_ONLY",
+        "None"
+      ],
+      [
+        "sources_json",
+        "KEYWORD_ONLY",
+        "None"
+      ],
+      [
+        "categories_json",
+        "KEYWORD_ONLY",
+        "None"
+      ],
+      [
+        "extras_json",
+        "KEYWORD_ONLY",
+        "None"
+      ],
+      [
+        "next_run_at",
+        "KEYWORD_ONLY",
+        "None"
+      ],
+      [
+        "set_channel_id",
+        "KEYWORD_ONLY",
+        "False"
+      ],
+      [
+        "set_time_local",
+        "KEYWORD_ONLY",
+        "False"
+      ],
+      [
+        "set_interval_minutes",
+        "KEYWORD_ONLY",
+        "False"
+      ],
+      [
+        "set_embed_title",
+        "KEYWORD_ONLY",
+        "False"
+      ],
+      [
+        "set_embed_color",
+        "KEYWORD_ONLY",
+        "False"
+      ],
+      [
+        "set_sources_json",
+        "KEYWORD_ONLY",
+        "False"
+      ],
+      [
+        "set_categories_json",
+        "KEYWORD_ONLY",
+        "False"
+      ],
+      [
+        "set_extras_json",
+        "KEYWORD_ONLY",
+        "False"
+      ],
+      [
+        "set_next_run_at",
+        "KEYWORD_ONLY",
+        "False"
+      ]
+    ],
+    "update_campaign_content_current_index": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "message_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "current_index",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "update_campaign_content_next_run": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "config_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "next_run_at",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "last_sent_at",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "update_campaign_next_run": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "campaign_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "next_run_at",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "last_sent_at",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "update_channel_summary_schedule": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "schedule_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "publish_at",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "embed_section",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "repeat_every_value",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "repeat_every_unit",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "status",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "update_daily_report_pagination_current_index": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "message_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "current_index",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "update_message_campaign": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "campaign_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "name",
+        "KEYWORD_ONLY",
+        "None"
+      ],
+      [
+        "channel_id",
+        "KEYWORD_ONLY",
+        "None"
+      ],
+      [
+        "text",
+        "KEYWORD_ONLY",
+        "None"
+      ],
+      [
+        "text_green",
+        "KEYWORD_ONLY",
+        "None"
+      ],
+      [
+        "text_yellow",
+        "KEYWORD_ONLY",
+        "None"
+      ],
+      [
+        "text_red",
+        "KEYWORD_ONLY",
+        "None"
+      ],
+      [
+        "text_black",
+        "KEYWORD_ONLY",
+        "None"
+      ],
+      [
+        "start_time_local",
+        "KEYWORD_ONLY",
+        "None"
+      ],
+      [
+        "interval_minutes",
+        "KEYWORD_ONLY",
+        "None"
+      ],
+      [
+        "jitter_seconds",
+        "KEYWORD_ONLY",
+        "None"
+      ],
+      [
+        "only_if_idle_minutes",
+        "KEYWORD_ONLY",
+        "None"
+      ],
+      [
+        "mood_mode",
+        "KEYWORD_ONLY",
+        "None"
+      ],
+      [
+        "next_run_at",
+        "KEYWORD_ONLY",
+        "None"
+      ],
+      [
+        "embed_title",
+        "KEYWORD_ONLY",
+        "None"
+      ],
+      [
+        "embed_color",
+        "KEYWORD_ONLY",
+        "None"
+      ],
+      [
+        "set_name",
+        "KEYWORD_ONLY",
+        "False"
+      ],
+      [
+        "set_channel_id",
+        "KEYWORD_ONLY",
+        "False"
+      ],
+      [
+        "set_text",
+        "KEYWORD_ONLY",
+        "False"
+      ],
+      [
+        "set_text_green",
+        "KEYWORD_ONLY",
+        "False"
+      ],
+      [
+        "set_text_yellow",
+        "KEYWORD_ONLY",
+        "False"
+      ],
+      [
+        "set_text_red",
+        "KEYWORD_ONLY",
+        "False"
+      ],
+      [
+        "set_text_black",
+        "KEYWORD_ONLY",
+        "False"
+      ],
+      [
+        "set_start_time_local",
+        "KEYWORD_ONLY",
+        "False"
+      ],
+      [
+        "set_interval_minutes",
+        "KEYWORD_ONLY",
+        "False"
+      ],
+      [
+        "set_jitter_seconds",
+        "KEYWORD_ONLY",
+        "False"
+      ],
+      [
+        "set_only_if_idle_minutes",
+        "KEYWORD_ONLY",
+        "False"
+      ],
+      [
+        "set_mood_mode",
+        "KEYWORD_ONLY",
+        "False"
+      ],
+      [
+        "set_next_run_at",
+        "KEYWORD_ONLY",
+        "False"
+      ],
+      [
+        "set_embed_title",
+        "KEYWORD_ONLY",
+        "False"
+      ],
+      [
+        "set_embed_color",
+        "KEYWORD_ONLY",
+        "False"
+      ]
+    ],
+    "update_message_edit": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "message_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "edited_ts",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "content",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "update_phrase_last_seen": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "phrase_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "ts",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "message_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "update_server_summary_schedule": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "schedule_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "publish_at",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "repeat_every_value",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "repeat_every_unit",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "enabled",
+        "KEYWORD_ONLY",
+        "None"
+      ],
+      [
+        "status",
+        "KEYWORD_ONLY",
+        "None"
+      ]
+    ],
+    "update_trigger_barcello_schedule": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "schedule_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "enabled",
+        "KEYWORD_ONLY",
+        "None"
+      ],
+      [
+        "publish_at",
+        "KEYWORD_ONLY",
+        "None"
+      ],
+      [
+        "next_run_at",
+        "KEYWORD_ONLY",
+        "None"
+      ],
+      [
+        "every_minutes",
+        "KEYWORD_ONLY",
+        "None"
+      ],
+      [
+        "embed_title",
+        "KEYWORD_ONLY",
+        "None"
+      ],
+      [
+        "clear_embed_title",
+        "KEYWORD_ONLY",
+        "False"
+      ]
+    ],
+    "update_trigger_phrase": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "phrase_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "phrase",
+        "KEYWORD_ONLY",
+        "None"
+      ],
+      [
+        "match_mode",
+        "KEYWORD_ONLY",
+        "None"
+      ],
+      [
+        "embed_color",
+        "KEYWORD_ONLY",
+        "None"
+      ],
+      [
+        "set_embed_color",
+        "KEYWORD_ONLY",
+        "False"
+      ],
+      [
+        "cooldown_seconds",
+        "KEYWORD_ONLY",
+        "None"
+      ],
+      [
+        "set_cooldown_seconds",
+        "KEYWORD_ONLY",
+        "False"
+      ],
+      [
+        "allowed_role_ids",
+        "KEYWORD_ONLY",
+        "None"
+      ],
+      [
+        "set_allowed_role_ids",
+        "KEYWORD_ONLY",
+        "False"
+      ],
+      [
+        "enabled",
+        "KEYWORD_ONLY",
+        "None"
+      ]
+    ],
+    "upsert_archetype_profile": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "user_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "period_days",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "archetype_scores_json",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "metrics_json",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "computed_at",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "upsert_aura_policy": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "fields",
+        "VAR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "upsert_aura_result": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "user_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "period_start",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "period_end",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "karma_percent",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "trend_delta",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "points_total",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "metrics_json",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "computed_at",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "upsert_aura_rolling_on_barcello": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "user_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "window_key",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "ts",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "invigorate",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "upsert_aura_rolling_on_message": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "user_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "window_key",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "ts",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "unique_increment",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "upsert_aura_user_profile": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "user_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "eligible",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "eligibility_reason",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "role_tier",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "last_computed_at",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "upsert_barcello_trigger_state": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "last_color",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "last_score",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "last_ts",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "upsert_campaign_content_message": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "message_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "service_type",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "config_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "embeds_json",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "metadata_json",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "current_index",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "upsert_channel": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "name",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "enabled",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_type",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "category_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "is_nsfw",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "slowmode_delay",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "upsert_channel_activity": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "last_message_at",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "upsert_daily_report_channel": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "enabled",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "send_time_local",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "upsert_daily_report_pagination_state": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "message_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "report_type",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "embeds_json",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "metadata_json",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "current_index",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "upsert_guild_membership": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "user_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "nickname",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "joined_at",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "last_seen_ts",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "upsert_inactivity_config": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "fields",
+        "VAR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "upsert_inactivity_role_policy": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "role_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "policy_json",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "priority",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "upsert_inactivity_role_regress_policy": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "role_to_regress",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "role_after_regress",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "policy_json",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "upsert_qna_session_history": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "user_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "history",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "now_iso",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "expires_at_iso",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "upsert_role_policy": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "role_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "command",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "usage_limit",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "cooldown_seconds",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "upsert_trigger_barcello_publish_anchor": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "last_color",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "last_score",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "last_ts",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "last_kind",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "upsert_trigger_barcello_quiet_hours": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "channel_id",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "quiet_start",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "quiet_end",
+        "KEYWORD_ONLY",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "upsert_trigger_phrase_global_user_custom_text": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "user_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "custom_text",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "upsert_trigger_phrase_milestone": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "phrase_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "threshold_count",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "template_text",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "upsert_usage_counter": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "user_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "command",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "window_date",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "used_count",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "last_used_ts",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "upsert_user": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "user_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "username",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "global_name",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "display_name",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "avatar_url",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "is_bot",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "ts",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "increment_message",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "upsert_user_policy": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "user_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "command",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "usage_limit",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "cooldown_seconds",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ],
+    "upsert_users_dm_config": [
+      [
+        "self",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "guild_id",
+        "POSITIONAL_OR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ],
+      [
+        "fields",
+        "VAR_KEYWORD",
+        "<class 'inspect._empty'>"
+      ]
+    ]
+  },
+  "regexes": [
+    "re.findall('<@!?(\\\\d+)>', question)",
+    "re.findall('\\\\w+', query_text.lower())",
+    "re.findall('\\\\w+', query_text.lower())",
+    "re.split('\\\\W+', topic_text)"
+  ]
+}

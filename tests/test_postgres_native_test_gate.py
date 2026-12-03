@@ -9,16 +9,21 @@ from tools.maintenance import bm_postgres_native_tests as gate
 
 def test_manifest_contains_all_converted_cases_and_no_legacy_adapter():
     assert {p.name for p in gate.DIRECTORY.glob('pg_*.py')} == set(gate.CASES)
-    assert sum(gate.CASES.values()) == 31
+    assert len(gate.CASES) == 22
+    assert sum(gate.CASES.values()) == 116
+    # Mixed files retain unit tests in the offline suite; DB tests must not be duplicated.
     for name, count in gate.CASES.items():
         path = gate.DIRECTORY / name
         tree = ast.parse(path.read_text())
-        assert len([n for n in tree.body if isinstance(n, ast.FunctionDef)
-                    and n.name.startswith('test_')]) == count
-        assert not (Path('tests') / ('test_' + name[3:])).exists()
+        native_names = {n.name for n in tree.body if isinstance(n, ast.FunctionDef) and n.name.startswith('test_')}
+        assert 0 < len(native_names) <= count
+        offline = Path('tests') / ('test_' + name[3:])
+        if offline.exists():
+            offline_names = {n.name for n in ast.parse(offline.read_text()).body if isinstance(n, ast.FunctionDef) and n.name.startswith('test_')}
+            assert native_names.isdisjoint(offline_names), name
         for node in ast.walk(tree):
             if isinstance(node, ast.ImportFrom):
-                assert node.module not in {'app.services.database', 'tests._legacy_service_fixture', 'tests._sqlite_stub', 'aiosqlite', 'sqlite3'}
+                assert node.module not in {'app.services.database', 'tests._legacy_service_fixture', 'tests._legacy_sqlite_reference', 'tests._sqlite_stub', 'aiosqlite', 'sqlite3'}
             if isinstance(node, ast.Import):
                 assert not any(a.name in {'sqlite3', 'aiosqlite'} for a in node.names)
 
@@ -97,9 +102,14 @@ def test_old_application_repository_and_external_sqlite_dependency_removed():
     assert not Path('tests/_sqlite_stub.py').exists()
     assert 'aiosqlite' not in Path('requirements.txt').read_text().lower()
     assert '-r tools/maintenance/requirements_postgres.txt' in Path('requirements.txt').read_text()
-    reference = ast.parse(Path('tests/_legacy_sqlite_reference.py').read_text())
-    for n in ast.walk(reference):
-        if isinstance(n, ast.Import):
-            assert all(a.name != 'aiosqlite' for a in n.names)
-        elif isinstance(n, ast.ImportFrom):
-            assert n.module != 'aiosqlite'
+    assert not Path('tests/_legacy_sqlite_reference.py').exists()
+    assert not Path('tests/_legacy_service_fixture.py').exists()
+    for path in Path('tests').rglob('*.py'):
+        for node in ast.walk(ast.parse(path.read_text(encoding='utf-8'))):
+            if isinstance(node, ast.ImportFrom):
+                assert node.module not in {'tests._legacy_sqlite_reference','tests._legacy_service_fixture','app.services.database','aiosqlite'}, path
+                assert all(a.name != 'LocalExecutor' for a in node.names), path
+            if isinstance(node, ast.ClassDef):
+                assert node.name != 'LocalExecutor', path
+            if isinstance(node, ast.Import):
+                assert all(a.name != 'aiosqlite' for a in node.names), path

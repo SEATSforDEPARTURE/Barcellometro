@@ -13,7 +13,6 @@ if "openai" not in sys.modules:
 
 from app.core.service_registry import ServiceRegistry
 from app.plugins.discord_adapter import setup as setup_discord_adapter
-from tests._legacy_sqlite_reference import DatabaseService
 from app.services.footer import FooterService, attach_footer_meta
 from app.services.message_scheduler import MessageSchedulerService
 
@@ -167,34 +166,6 @@ def test_postgres_channel_metadata_contention_keeps_message_ingestion():
         assert registry.get('ingest').emit.await_count == 2
         database.fetchall.assert_not_awaited()
     asyncio.run(run())
-
-
-def test_retention_prunes_in_batches() -> None:
-    async def _run() -> None:
-        db = DatabaseService(":memory:")
-        await db.connect()
-        await db.initialize_schema()
-        now = datetime.now(timezone.utc).isoformat()
-        for idx in range(2505):
-            await db.insert_message(
-                message_id=f"m{idx}",
-                guild_id="g1",
-                channel_id="c1",
-                author_id="u1",
-                ts="2020-01-01T00:00:00+00:00",
-                content="x",
-                reply_to_message_id=None,
-                mentions=[],
-                attachments=[],
-                embeds=[],
-            )
-        deleted = await db.prune_messages(now)
-        assert deleted == 2505
-        row = await db.fetchone("SELECT COUNT(*) AS c FROM messages", ())
-        assert int(row["c"]) == 0
-        await db.close()
-
-    asyncio.run(_run())
 
 
 @pytest.mark.parametrize('error', [_PostgresFailure('55P03'), _PostgresFailure('40P01')])
