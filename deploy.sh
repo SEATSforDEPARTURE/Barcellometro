@@ -57,8 +57,6 @@ if [[ "$_vps_deploy_resume" != 1 ]]; then
       [[ -f "$_vps_journal" ]] || return 0
       local unit pass state failed=0
       printf '\n== RIPRISTINO SERVIZI VPS ==\n'
-      # A long suite may have exhausted the sudo credential lifetime.
-      sudo -v || true
       for pass in application trigger; do
         while IFS= read -r unit; do
           [[ -n "$unit" ]] || continue
@@ -96,7 +94,6 @@ if [[ "$_vps_deploy_resume" != 1 ]]; then
     trap 'exit 129' HUP
     if [[ -f "$_vps_journal" ]]; then
       printf '⚠️ Ripristino precedente pendente: recupero prima di ogni nuovo deploy.\n'
-      sudo -v
       # EXIT restores under the lock. A new invocation is required afterwards.
       exit 1
     fi
@@ -117,7 +114,6 @@ if [[ "$_vps_deploy_resume" != 1 ]]; then
       esac
     done <<< "$_vps_before"
     if (( ${#_vps_active[@]} )); then
-      sudo -v
       # Verify privilege for all stop/start operations before stopping anything.
       for _vps_unit in "${_vps_active[@]}"; do
         sudo -n -l -- /usr/bin/systemctl stop "$_vps_unit" >/dev/null
