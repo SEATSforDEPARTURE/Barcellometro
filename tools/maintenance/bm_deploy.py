@@ -8,6 +8,7 @@ import datetime as dt
 from dataclasses import dataclass, field
 import fcntl
 import hashlib
+import http.client
 import math
 import json
 import os
@@ -26,6 +27,9 @@ from urllib.parse import urlsplit, unquote
 
 PREFIX = "Barcellometro-2.0"
 UNITS = tuple(f"barcellometro@{x}.service" for x in ("main", "worker1", "worker2"))
+DASHBOARD_UNIT = "barcellometro-dashboard.service"
+MANAGED_UNITS = (*UNITS, DASHBOARD_UNIT)
+SYSTEMD_DIR = Path("/etc/systemd/system")
 LEGACY_UNIT = "barcellometro.service"
 EXCLUDED = {".git", ".venv", "venv", "ENV", "env", "BM_patches", "BM_snapshots",
             "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", "node_modules"}
@@ -452,7 +456,24 @@ def postgres_dump(target, destination, *, bin_dir=PG_BIN):
             raise
 
 
-def reusable_full(final, target):
+def dashboard_systemd_files():
+    """Only the installed dashboard unit and its unit-specific drop-ins."""
+    unit = SYSTEMD_DIR / DASHBOARD_UNIT
+    if not unit.is_file():
+        return {}
+    dropins = SYSTEMD_DIR / (DASHBOARD_UNIT + ".d")
+    if dropins.is_symlink():
+        raise RuntimeError("Directory drop-in dashboard non archiviabile")
+    paths = [unit, *sorted(dropins.glob("*.conf"))]
+    result = {}
+    for path in paths:
+        if path.is_symlink() or not path.is_file() or path.stat().st_size > 1024 * 1024:
+            raise RuntimeError("Configurazione systemd dashboard non archiviabile")
+        result["_restore/systemd/" + path.relative_to(SYSTEMD_DIR).as_posix()] = path.read_bytes()
+    return result
+
+
+def reusable_full(final, target, dashboard_files=None):
     if not final.is_file() or final.is_symlink():
         return False
     max_age = 86400
@@ -465,7 +486,11 @@ def reusable_full(final, target):
             return (manifest.get("database_backend") == "postgresql" and pg.get("database") == target.database
                     and pg.get("format") == "pg_dump_custom" and pg.get("archive") == PG_ARCHIVE
                     and z.getinfo(PG_ARCHIVE).file_size == pg.get("bytes") > 0
-                    and bool(re.fullmatch(r"[0-9a-f]{64}", pg.get("sha256", ""))))
+                    and bool(re.fullmatch(r"[0-9a-f]{64}", pg.get("sha256", "")))
+                    and all(z.read(name) == data for name, data in (dashboard_files or {}).items())
+                    and (dashboard_files is None or {name for name in z.namelist()
+                        if name == "_restore/systemd/" + DASHBOARD_UNIT
+                        or name.startswith("_restore/systemd/" + DASHBOARD_UNIT + ".d/")} == set(dashboard_files)))
     except (OSError, ValueError, TypeError, KeyError, AttributeError, zipfile.BadZipFile):
         return False
 
@@ -474,7 +499,8 @@ def full_snapshot(root, branch, force=False):
     folder = root / "BM_snapshots"
     final = folder / f"{PREFIX}-{branch_name(branch)}-full.zip"
     target = postgres_backup_target(root)
-    if not force and reusable_full(final, target):
+    dashboard_files = dashboard_systemd_files()
+    if not force and reusable_full(final, target, dashboard_files):
         say(f"✅ Snapshot FULL già recente: {final}")
         return final
     dbs = set()  # historical archives only, not a configured database backend
@@ -528,9 +554,11 @@ def full_snapshot(root, branch, force=False):
                 z.write(dump, PG_ARCHIVE, compress_type=zipfile.ZIP_STORED)
                 dump.unlink()
                 for unit in ("barcellometro@.service", LEGACY_UNIT):
-                    unit_path = Path("/etc/systemd/system") / unit
+                    unit_path = SYSTEMD_DIR / unit
                     if unit_path.is_file():
                         z.write(unit_path, f"_restore/systemd/{unit}")
+                for name, data in dashboard_files.items():
+                    z.writestr(name, data)
                 if (root / ".venv/bin/python").is_file():
                     freeze = run([root / ".venv/bin/python", "-m", "pip", "freeze", "--local"], root, capture=True, timeout=60)
                     z.writestr("_restore/pip-freeze.txt", freeze)
@@ -558,11 +586,63 @@ def healthy(unit):
 
 
 def service(action, units):
-    if units:
-        run(["sudo", "-n", "--", "/usr/bin/systemctl", action, *units])
+    if action not in {"stop", "start"} or any(unit not in MANAGED_UNITS for unit in units):
+        raise ValueError("Azione/unità systemd non autorizzata")
+    bots = tuple(unit for unit in units if unit != DASHBOARD_UNIT)
+    dashboard = DASHBOARD_UNIT in units
+    # Keep existing exact sudoers rules for the bot group. No shell or wildcard.
+    if action == "stop" and dashboard:
+        run(["sudo", "-n", "--", "/usr/bin/systemctl", action, DASHBOARD_UNIT])
+    if action == "start" and dashboard:
+        # The independent panel must still be started if a bot unit fails.
+        try:
+            if bots:
+                run(["sudo", "-n", "--", "/usr/bin/systemctl", action, *bots])
+        finally:
+            run(["sudo", "-n", "--", "/usr/bin/systemctl", action, DASHBOARD_UNIT])
+    elif bots:
+        run(["sudo", "-n", "--", "/usr/bin/systemctl", action, *bots])
+
+
+def dashboard_http_healthy():
+    """Direct local HTTP, no proxy, redirects, credentials or public requests."""
+    conn = None
+    try:
+        # The installed unit uses the default port and BM_DASHBOARD_ORIGIN in
+        # its systemd override (the documented HTTPS setup).
+        values = shlex.split(run(["systemctl", "show", "--property=Environment", "--value",
+                                  DASHBOARD_UNIT], capture=True, timeout=5))
+        origin = next((v.split("=", 1)[1] for v in reversed(values)
+                       if v.startswith("BM_DASHBOARD_ORIGIN=")), "http://127.0.0.1:8765")
+        parsed = urlsplit(origin)
+        if (parsed.scheme not in {"http", "https"} or not parsed.hostname or parsed.username
+                or parsed.password or parsed.path or parsed.query or parsed.fragment):
+            return False
+        conn = http.client.HTTPConnection("127.0.0.1", 8765, timeout=5)
+        for path, expected in (("/admin", 200), ("/admin/api/status", 401)):
+            conn.request("GET", path, headers={"Host": parsed.netloc})
+            response = conn.getresponse()
+            if response.status != expected:
+                return False
+            body = response.read(65537)
+            if len(body) > 65536 or (path == "/admin" and b"Accedi al pannello" not in body):
+                return False
+        return True
+    except (OSError, ValueError, subprocess.SubprocessError, http.client.HTTPException):
+        return False
+    finally:
+        if conn is not None:
+            conn.close()
+
 
 
 def follow_journal(units):
+    if DASHBOARD_UNIT in units:
+        say("Dashboard: log con journalctl -u barcellometro-dashboard.service (se autorizzato)")
+        # Preserve the exact existing journal permissions for bot units.
+        units = tuple(unit for unit in units if unit != DASHBOARD_UNIT)
+        if not units:
+            return
     result = subprocess.run(["sudo", "-n", "--", "/usr/bin/journalctl",
                              *[x for u in units for x in ("-u", u)],
                              "--lines=20", "--follow"], check=False)
@@ -602,7 +682,7 @@ def test_options():
             raise ValueError(f'{name} deve essere >= {minimum}')
         return value
     return {
-        'workers': min(4, number('TEST_BATCH_MAX_WORKERS', 4)),
+        'workers': min(4, number('TEST_BATCH_MAX_WORKERS', 2)),
         'start': number('TEST_MIN_AVAILABLE_MEMORY_MB', 3072),
         'floor': number('TEST_BATCH_MIN_AVAILABLE_MEMORY_MB', 1536),
         'reserve': number('TEST_BATCH_PARALLEL_RESERVE_MB', 1000, 0),
@@ -703,11 +783,52 @@ def plan_batches(candidate, tests, history, opts):
     return sorted(single + groups, key=lambda group: (-sum(weight(n) for n in group), group[0]))
 
 
+def wait_for_test_memory(opts):
+    """Allow a short settling period after stopping services, never lower the gate."""
+    required = max(opts['start'], opts['floor'])
+    for attempt in range(16):  # initial sample + 15 x 2 seconds
+        available = test_memory()['MemAvailable']
+        if available >= required:
+            say(f"[memory-preflight] RAM disponibile: {available} MiB; richiesta: {required} MiB")
+            return
+        if attempt == 0:
+            say(f"[memory-preflight] RAM disponibile: {available} MiB; richiesta: {required} MiB; attesa fino a 30s")
+        if attempt < 15:
+            time.sleep(2)
+    raise RuntimeError(f'RAM disponibile insufficiente prima della suite: {available} MiB disponibili, {required} MiB richiesti (dopo 30s)')
+
+
+def check_suite_memory(info, opts):
+    available = info['MemAvailable']
+    swap_total = info.get('SwapTotal', 0)
+    swap_used = swap_total - info.get('SwapFree', 0)
+    if available < opts['floor'] or (swap_total >= 256 and
+            swap_used * 100 >= swap_total * opts['swap']):
+        raise RuntimeError(f"Guardia RAM/swap: suite interrotta prima del deploy "
+                           f"(RAM {available} MiB, minimo {opts['floor']} MiB; "
+                           f"swap {swap_used}/{swap_total} MiB)")
+    return available
+
+
+def wait_for_worker_memory(opts, available):
+    """Only called with no active workers, above the emergency floor."""
+    required = max(opts['start'], opts['floor'])
+    say(f"[batch-runner] RAM disponibile: {available} MiB; richiesta: {required} MiB; "
+        "nessun worker attivo, attesa fino a 30s")
+    for _ in range(15):
+        time.sleep(2)
+        available = check_suite_memory(test_memory(), opts)
+        if available >= required:
+            say(f"[batch-runner] RAM recuperata: {available} MiB; ripresa suite")
+            return available
+    raise RuntimeError(f'RAM insufficiente per avviare il prossimo worker: '
+                       f'{available} MiB disponibili, {required} MiB richiesti (dopo 30s)')
+
+
 def test_candidate(root, candidate, temporary):
     memory_guard()
     opts = test_options()
-    if test_memory()['MemAvailable'] < max(opts['start'], opts['floor']):
-        raise RuntimeError('RAM disponibile insufficiente prima della suite')
+    wait_for_test_memory(opts)
     python = root / '.venv/bin/python'
     if not python.is_file():
         raise RuntimeError('Ambiente virtuale Python mancante')
@@ -766,11 +887,7 @@ raise SystemExit(code)
         say(f"[batch-runner] FAMILY COVERAGE: {len(expected_by_group)} gruppi, {sum(len(group) for group in expected_by_group)} file con conteggio di riferimento")
     try:
         while pending or active_jobs:
-            info = test_memory()
-            available = info['MemAvailable']
-            if available < opts['floor'] or (info.get('SwapTotal', 0) >= 256 and
-                    (info['SwapTotal'] - info.get('SwapFree', 0)) * 100 >= info['SwapTotal'] * opts['swap']):
-                raise RuntimeError('Guardia RAM/swap: suite interrotta prima del deploy')
+            available = check_suite_memory(test_memory(), opts)
             rss = worker_rss([j['process'].pid for j in active_jobs.values()]) if active_jobs else {}
             for slot, job in list(active_jobs.items()):
                 p = job['process']
@@ -834,12 +951,12 @@ raise SystemExit(code)
                 exclusive = pending[0][1] == ['tests/test_bm_deploy.py']
                 if active_jobs and (exclusive or any(j['files'] == ['tests/test_bm_deploy.py'] for j in active_jobs.values())):
                     break
-                available = test_memory()['MemAvailable']
+                available = check_suite_memory(test_memory(), opts)
                 required = max(opts['start'], opts['floor']) if not active_jobs else max(opts['start'], opts['floor'] + opts['reserve'] * len(active_jobs))
                 if available < required:
-                    if not active_jobs:
-                        raise RuntimeError('RAM insufficiente per avviare il prossimo worker')
-                    break
+                    if active_jobs:
+                        break
+                    available = wait_for_worker_memory(opts, available)
                 slot = next(i for i in range(1, opts['workers'] + 1) if i not in active_jobs)
                 index, group = pending.pop(0)
                 directory = temporary / f'worker-{slot}-batch-{index}'
@@ -950,7 +1067,7 @@ def complete_candidate(root, branch, candidate, temporary, patch, old, remote, c
     """Protocol v1 continuation: only candidate testing/publication, never reacquire lock."""
     section("🧹 PREPARAZIONE MEMORIA TEST")
     memory_guard()
-    if any(active(u) for u in UNITS) or active(LEGACY_UNIT):
+    if any(active(u) for u in MANAGED_UNITS) or active(LEGACY_UNIT):
         raise RuntimeError("Un servizio Barcellometro è ripartito prima dei test")
     tested_tree = git(candidate, "write-tree").strip()
     test_candidate(root, candidate, temporary)
@@ -964,7 +1081,7 @@ def complete_candidate(root, branch, candidate, temporary, patch, old, remote, c
     checkpoint(new=new)
     if git(root, "status", "--porcelain").strip() or git(root, "rev-parse", "HEAD").strip() != old:
         raise RuntimeError("Repository operativo cambiato durante i test")
-    if any(active(u) for u in UNITS) or active(LEGACY_UNIT):
+    if any(active(u) for u in MANAGED_UNITS) or active(LEGACY_UNIT):
         raise RuntimeError("Un servizio Barcellometro è ripartito durante i test")
     section("🗜️ PROJECT SNAPSHOT ZIP")
     snapshot_started = time.monotonic()
@@ -1105,8 +1222,10 @@ def deploy(root, branch, args, *, lock_fd=None):
     # Cheap preflight checks before downtime; memory is checked AFTER stopping.
     disk_guard(root, 128*1024**2)
     disk_guard(Path(tempfile.gettempdir()), 256*1024**2)
-    initial = tuple(u for u in UNITS if active(u))
-    desired = UNITS if args.start else initial
+    initial = tuple(u for u in MANAGED_UNITS if active(u))
+    # --start retains its existing bot-only meaning; an already running
+    # dashboard is always restored, but an absent/disabled one is not enabled.
+    desired = UNITS + ((DASHBOARD_UNIT,) if DASHBOARD_UNIT in initial else ()) if args.start else initial
     published = False
     stopped = False
     new = old
@@ -1115,7 +1234,7 @@ def deploy(root, branch, args, *, lock_fd=None):
         say(", ".join(initial) or "Servizi già spenti")
         stopped = True  # includes partial stop failures
         service("stop", initial)
-        if any(active(u) for u in UNITS) or active(LEGACY_UNIT):
+        if any(active(u) for u in MANAGED_UNITS) or active(LEGACY_UNIT):
             raise RuntimeError("Servizi Barcellometro non tutti arrestati")
         say("✅ Tutte le istanze Barcellometro sono ferme")
         section("📥 GIT PULL / FETCH")
@@ -1207,6 +1326,10 @@ def deploy(root, branch, args, *, lock_fd=None):
         time.sleep(8)
         if not all(healthy(u) for u in desired):
             raise RuntimeError("Versione pubblicata, avvio non riuscito: controllare journalctl; nessun rollback DB automatico")
+        if DASHBOARD_UNIT in desired:
+            if not dashboard_http_healthy():
+                raise RuntimeError("Versione pubblicata, healthcheck HTTP dashboard fallito; nessun rollback DB automatico")
+            say("✅ Dashboard: /admin 200, API protetta 401 (loopback)")
     section("📜 STATUS")
     say(f"✅ DEPLOY OK: {old[:12]} -> {new[:12]} | servizi: {', '.join(desired) or 'lasciati spenti'}")
     say("✅ DEPLOY COMPLETATO")
@@ -1345,7 +1468,7 @@ def main():
                 section("🚀 DEPLOY START" if not args.snapshot else "🗜️ PROJECT SNAPSHOT ZIP")
                 branch = git(root, "symbolic-ref", "--short", "HEAD").strip()
                 say(f"Project: {root}")
-                say(f"Service: {', '.join(UNITS)}")
+                say(f"Service: {', '.join(MANAGED_UNITS)} (dashboard se già attiva)")
                 say(f"Branch: {branch} | HEAD: {git(root, 'rev-parse', '--short', 'HEAD').strip()}")
                 check_cutover_for_deploy(root)
                 if args.snapshot:

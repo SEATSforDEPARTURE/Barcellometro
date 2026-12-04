@@ -14,9 +14,12 @@ DSN = 'postgresql://barcellometro_app:fixture@127.0.0.1:5432/barcellometro'
 
 
 @pytest.fixture(autouse=True)
-def fake_database_maintenance(monkeypatch):
+def fake_database_maintenance(monkeypatch, tmp_path):
     # These are deployment/ZIP/rollback tests, not the native database gate.
     # No production endpoint is ever opened by these in-process fixtures.
+    systemd = tmp_path / 'isolated-systemd'
+    systemd.mkdir()
+    monkeypatch.setattr(bm, 'SYSTEMD_DIR', systemd)
     for key in ('BM_DB_BACKEND', 'BM_POSTGRES_DSN'):
         monkeypatch.delenv(key, raising=False)
     def dump(target, destination):
@@ -29,7 +32,31 @@ def fake_database_maintenance(monkeypatch):
     monkeypatch.setattr(bm, 'run_postgres_gate', lambda *args: None)
 
 
-def synthetic_cli_gate(root):
+def isolated_cli_runner(source, destination, systemd):
+    """Only test copies use fake host files; production has no override switch.
+
+    Use identical absolute paths in both supervisor and self-reexec candidate.
+    Deny real PostgreSQL binaries even if the fixture FULL is rejected.
+    """
+    systemd.mkdir(exist_ok=True)
+    unit = systemd / bm.DASHBOARD_UNIT
+    unit.write_text('[Service]\nUser=fixture\n')
+    dropins = systemd / (bm.DASHBOARD_UNIT + '.d')
+    dropins.mkdir(exist_ok=True)
+    (dropins / 'override.conf').write_text('[Service]\nEnvironment=BM_DASHBOARD_ORIGIN=https://bm.example.invalid\n')
+    text = source.read_text()
+    for old, new in (
+        ('SYSTEMD_DIR = Path("/etc/systemd/system")', f'SYSTEMD_DIR = Path({str(systemd)!r})'),
+        ('PG_BIN = Path("/usr/lib/postgresql/14/bin")', f'PG_BIN = Path({str(systemd / "no-postgres-binaries")!r})'),
+    ):
+        assert text.count(old) == 1
+        text = text.replace(old, new)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    destination.write_text(text)
+    return destination
+
+
+def synthetic_cli_gate(root, systemd):
     # Subprocess tests use a synthetic candidate and a recent fixture FULL.
     # The real CLI still invokes its mandatory integration entrypoint.
     smoke = root / 'tools/maintenance/bm_postgres_smoke.py'
@@ -38,6 +65,8 @@ def synthetic_cli_gate(root):
     dump = b'PGDMP fixture'
     with zipfile.ZipFile(root / 'BM_snapshots' / f'{bm.PREFIX}-dev7.4-full.zip', 'w') as archive:
         archive.writestr(bm.PG_ARCHIVE, dump)
+        for path in sorted(systemd.rglob('*.conf')) + [systemd / bm.DASHBOARD_UNIT]:
+            archive.writestr('_restore/systemd/' + path.relative_to(systemd).as_posix(), path.read_bytes())
         archive.writestr('_restore/manifest.json', json.dumps({'database_backend': 'postgresql',
             'postgresql': {'database':'barcellometro', 'format':'pg_dump_custom', 'archive':bm.PG_ARCHIVE,
                            'bytes':len(dump), 'sha256':hashlib.sha256(dump).hexdigest()}}))
@@ -332,8 +361,31 @@ def test_admission_reduces_worker_count(tmp_path, monkeypatch):
 def test_memory_guard_before_spawn(tmp_path, monkeypatch):
     monkeypatch.setattr(bm, "memory_guard", lambda: None)
     monkeypatch.setattr(bm, "test_memory", lambda: {"MemAvailable": 100})
-    with pytest.raises(RuntimeError, match="RAM disponibile"):
+    waits = []
+    monkeypatch.setattr(bm.time, "sleep", waits.append)
+    with pytest.raises(RuntimeError, match="RAM disponibile.*100 MiB disponibili"):
         bm.test_candidate(tmp_path, tmp_path, tmp_path)
+    assert waits == [2] * 15
+
+
+def test_memory_preflight_recovers_without_lowering_threshold(monkeypatch, capsys):
+    samples = iter([2800, 3071, 3072])
+    waits = []
+    monkeypatch.setattr(bm, "test_memory", lambda: {"MemAvailable": next(samples)})
+    monkeypatch.setattr(bm.time, "sleep", waits.append)
+    bm.wait_for_test_memory({'start': 3072, 'floor': 1536})
+    assert waits == [2, 2]
+    output = capsys.readouterr().out
+    assert '2800 MiB' in output and '3072 MiB' in output
+
+
+def test_memory_preflight_honors_higher_floor(monkeypatch):
+    samples = iter([3072, 4096])
+    waits = []
+    monkeypatch.setattr(bm, "test_memory", lambda: {"MemAvailable": next(samples)})
+    monkeypatch.setattr(bm.time, "sleep", waits.append)
+    bm.wait_for_test_memory({'start': 3072, 'floor': 4096})
+    assert waits == [2]
 
 
 def run_cli(repo, *args, runner=None):
@@ -454,7 +506,9 @@ def test_real_deploy_pairs_log_and_captures_git_output(tmp_path, monkeypatch):
     (tests / 'test_smoke.py').write_text('def test_ok(): assert True\n')
     (repo / '.gitignore').write_text((repo / '.gitignore').read_text() + '.venv/\n')
     bm.git(repo, 'add', '.')
-    synthetic_cli_gate(repo)
+    systemd = tmp_path / "isolated-systemd"
+    runner = isolated_cli_runner(Path(bm.__file__), tmp_path / "supervisor/tools/maintenance/bm_deploy.py", systemd)
+    synthetic_cli_gate(repo, systemd)
     bm.git(repo, 'add', '.')
     bm.git(repo, 'commit', '-m', 'suite')
     remote = tmp_path / 'remote.git'
@@ -478,7 +532,7 @@ def test_real_deploy_pairs_log_and_captures_git_output(tmp_path, monkeypatch):
     with sqlite3.connect(repo / 'bot.sqlite') as db:
         db.execute('CREATE TABLE x (a INTEGER)')
     make_zip(repo / 'BM_patches/change.zip', {'README.md': 'new version\n'})
-    result = run_cli(repo, '--patch', 'change.zip')
+    result = run_cli(repo, '--patch', 'change.zip', runner=runner)
     assert result.returncode == 0, result.stdout + result.stderr
     folder = repo / 'BM_snapshots'
     code, = folder.glob('*-code-*.zip')
@@ -486,6 +540,8 @@ def test_real_deploy_pairs_log_and_captures_git_output(tmp_path, monkeypatch):
     assert 'Fast-forward' in log and '-> dev7.4' in log
     assert '[batch-runner] PASS 1/1' in log
     assert 'SYNTHETIC CLI TEST GATE' in log
+    assert 'Snapshot FULL già recente' in log
+    assert 'Backup PostgreSQL: barcellometro' not in log
     assert '✅ DEPLOY COMPLETATO' in log and 'Esito deploy: RIUSCITO' in log
     assert 'LOG LIVE' not in log
     assert bm.git(repo, 'rev-parse', 'HEAD') == bm.git(remote, 'rev-parse', 'dev7.4')
@@ -566,8 +622,9 @@ def test_real_multifile_batch_and_coverage(tmp_path, monkeypatch, capsys):
     assert report.read_bytes() == prior
 
 
+@pytest.mark.parametrize('dashboard_running', [False, True])
 @pytest.mark.parametrize('failure', ['test', 'stop', 'fetch', None])
-def test_services_stop_before_updates_and_restore_initial_state(tmp_path, monkeypatch, failure):
+def test_services_stop_before_updates_and_restore_initial_state(tmp_path, monkeypatch, failure, dashboard_running):
     monkeypatch.setenv('BM_DISK_RESERVE_MB', '0')
     repo = tmp_path / 'repo'
     base = init(repo)
@@ -577,6 +634,8 @@ def test_services_stop_before_updates_and_restore_initial_state(tmp_path, monkey
     bm.git(repo, 'push', '-u', 'origin', 'dev7.4')
     patch = make_zip(repo / 'BM_patches/change.zip', {'README.md': 'candidate\n'})
     initial = {bm.UNITS[0], bm.UNITS[1]}
+    if dashboard_running:
+        initial.add(bm.DASHBOARD_UNIT)
     running = set(initial)
     events = []
     original_run, original_git, original_load = bm.run, bm.git, bm.load_patch
@@ -585,7 +644,7 @@ def test_services_stop_before_updates_and_restore_initial_state(tmp_path, monkey
         return original_run(args, *a, **kw)
     def service(action, units):
         events.append(action)
-        assert set(units) <= set(bm.UNITS)
+        assert set(units) <= set(bm.MANAGED_UNITS)
         if action == 'stop':
             if failure == 'stop':
                 running.discard(bm.UNITS[0])  # simulate a partially completed stop
@@ -622,6 +681,7 @@ def test_services_stop_before_updates_and_restore_initial_state(tmp_path, monkey
     monkeypatch.setattr(bm, 'test_candidate', test)
     monkeypatch.setattr(bm, 'full_snapshot', lambda *a: None)
     monkeypatch.setattr(bm.time, 'sleep', lambda *a: None)
+    monkeypatch.setattr(bm, 'dashboard_http_healthy', lambda: bm.DASHBOARD_UNIT in running)
     args = SimpleNamespace(patch=None, start=True)
     if failure:
         with pytest.raises(RuntimeError, match=f'{failure} failed'):
@@ -635,8 +695,9 @@ def test_services_stop_before_updates_and_restore_initial_state(tmp_path, monkey
         if failure == 'stop':
             assert events == ['stop', 'start']
     else:
-        assert bm.deploy(repo, 'dev7.4', args) == bm.UNITS
-        assert running == set(bm.UNITS)
+        expected = bm.MANAGED_UNITS if dashboard_running else bm.UNITS
+        assert bm.deploy(repo, 'dev7.4', args) == expected
+        assert running == set(expected)
         assert not patch.exists()
     assert events[0] == 'stop'
     if failure not in ('stop', 'fetch'):
@@ -763,7 +824,9 @@ def test_self_reexec_candidate_pipeline_transaction(tmp_path, monkeypatch, kind)
     (repo / 'tests').mkdir()
     (repo / 'tests/test_smoke.py').write_text('def test_ok(): assert True\n')
     bm.git(repo, 'add', '.')
-    synthetic_cli_gate(repo)
+    systemd = tmp_path / "isolated-systemd"
+    isolated_cli_runner(repo / runner, repo / runner, systemd)
+    synthetic_cli_gate(repo, systemd)
     bm.git(repo, 'add', '.')
     bm.git(repo, 'commit', '-m', 'pipeline and tests')
     base = bm.git(repo, 'rev-parse', 'HEAD').strip()
@@ -882,6 +945,8 @@ esac
         assert not (log_folder / 'Barcellometro-2.0-deploy-latest.txt').exists()
     else:
         assert result.returncode == 0, result.stdout + result.stderr
+        assert 'Snapshot FULL già recente' in log
+        assert 'Backup PostgreSQL: barcellometro' not in log
         assert bm.git(repo, 'rev-parse', 'HEAD') == bm.git(remote, 'rev-parse', 'dev7.4')
         assert (repo / 'README.md').read_text() == 'new version\n'
         assert 'Esito deploy: RIUSCITO' in log
@@ -995,3 +1060,142 @@ def test_publish_log_without_code_never_creates_latest(tmp_path):
     bm.publish_log(repo, log, None, 1, 0, owns_lock=True)
     assert 'Esito deploy: FALLITO' in log.read_text()
     assert not (folder / 'Barcellometro-2.0-deploy-latest.txt').exists()
+
+
+def test_dashboard_sudo_commands_are_separate_and_allowlisted(monkeypatch):
+    calls = []
+    monkeypatch.setattr(bm, 'run', lambda args, **kw: calls.append(args))
+    bm.service('stop', bm.MANAGED_UNITS)
+    bm.service('start', bm.MANAGED_UNITS)
+    prefix = ['sudo', '-n', '--', '/usr/bin/systemctl']
+    assert calls == [prefix + ['stop', bm.DASHBOARD_UNIT], prefix + ['stop', *bm.UNITS],
+                     prefix + ['start', *bm.UNITS], prefix + ['start', bm.DASHBOARD_UNIT]]
+    with pytest.raises(ValueError):
+        bm.service('start', ('postgresql.service',))
+    with pytest.raises(ValueError):
+        bm.service('restart', (bm.DASHBOARD_UNIT,))
+    assert len(calls) == 4
+
+
+@pytest.mark.parametrize('codes,body,expected', [((200,401), b'Accedi al pannello', True),
+    ((404,401), b'Accedi al pannello', False), ((200,200), b'Accedi al pannello', False),
+    ((200,401), b'wrong page', False)])
+def test_dashboard_http_health_uses_loopback_and_exact_host(monkeypatch, codes, body, expected):
+    from unittest.mock import Mock, call
+    responses = [Mock(status=code, **{'read.return_value': data})
+                 for code, data in zip(codes, (body, b'Unauthorized'))]
+    conn = Mock(**{'getresponse.side_effect': responses})
+    factory = Mock(return_value=conn)
+    monkeypatch.setattr(bm.http.client, 'HTTPConnection', factory)
+    monkeypatch.setattr(bm, 'run', lambda *a, **k: 'BM_DASHBOARD_ORIGIN=https://bm.example.invalid')
+    assert bm.dashboard_http_healthy() is expected
+    factory.assert_called_once_with('127.0.0.1',8765,timeout=5)
+    assert conn.request.call_args_list[0] == call('GET','/admin',headers={'Host':'bm.example.invalid'})
+    if expected:
+        assert conn.request.call_args_list[1] == call('GET','/admin/api/status',headers={'Host':'bm.example.invalid'})
+    conn.close.assert_called_once()
+
+
+def test_full_dashboard_unit_and_override_refresh(tmp_path, monkeypatch):
+    monkeypatch.setenv('BM_DISK_RESERVE_MB', '0')
+    root = tmp_path / 'repo'
+    init(root)
+    systemd = tmp_path / 'systemd'
+    systemd.mkdir()
+    monkeypatch.setattr(bm, 'SYSTEMD_DIR', systemd)
+    full = bm.full_snapshot(root, 'dev7.4')
+    unit = systemd / bm.DASHBOARD_UNIT
+    unit.write_text('[Service]\nUser=criccy\n')
+    dropins = systemd / (bm.DASHBOARD_UNIT + '.d')
+    dropins.mkdir()
+    override = dropins / 'override.conf'
+    override.write_text('[Service]\nEnvironment=BM_DASHBOARD_ORIGIN=https://bm.example.invalid\n')
+    assert not bm.reusable_full(full, bm.postgres_backup_target(root), bm.dashboard_systemd_files())
+    bm.full_snapshot(root, 'dev7.4')
+    with zipfile.ZipFile(full) as z:
+        for name, data in bm.dashboard_systemd_files().items():
+            assert z.read(name) == data
+    assert bm.reusable_full(full, bm.postgres_backup_target(root), bm.dashboard_systemd_files())
+    override.unlink()
+    assert not bm.reusable_full(full, bm.postgres_backup_target(root), bm.dashboard_systemd_files())
+
+
+def test_dashboard_start_attempted_even_if_bot_start_fails(monkeypatch):
+    calls = []
+    def run(args, **kw):
+        calls.append(args)
+        if bm.UNITS[0] in args:
+            raise RuntimeError('bot start failed')
+    monkeypatch.setattr(bm, 'run', run)
+    with pytest.raises(RuntimeError, match='bot start failed'):
+        bm.service('start', bm.MANAGED_UNITS)
+    assert calls[-1][-2:] == ['start', bm.DASHBOARD_UNIT]
+
+
+@pytest.mark.parametrize('samples,match,wait_count', [
+    ([2500, 3072], None, 2),
+    ([2500] * 15, '2500 MiB disponibili', 15),
+    ([1500], 'Guardia RAM/swap', 1),
+    ([{'MemAvailable': 3000, 'SwapTotal': 1024, 'SwapFree': 50}], 'Guardia RAM/swap', 1),
+])
+def test_idle_worker_memory_wait(monkeypatch, samples, match, wait_count):
+    opts = {'start': 3072, 'floor': 1536, 'swap': 90}
+    waits = []
+    samples = iter(samples)
+    def memory():
+        value = next(samples)
+        return value if isinstance(value, dict) else {'MemAvailable': value}
+    monkeypatch.setattr(bm, 'test_memory', memory)
+    monkeypatch.setattr(bm.time, 'sleep', waits.append)
+    if match:
+        with pytest.raises(RuntimeError, match=match):
+            bm.wait_for_worker_memory(opts, 2800)
+    else:
+        assert bm.wait_for_worker_memory(opts, 2800) == 3072
+    assert waits == [2] * wait_count
+
+
+def test_default_parallelism_is_conservative(monkeypatch):
+    monkeypatch.delenv('TEST_BATCH_MAX_WORKERS', raising=False)
+    assert bm.test_options()['workers'] == 2
+
+
+def test_suite_resumes_after_idle_memory_dip(tmp_path, monkeypatch, capsys):
+    import sys
+    import shlex
+    monkeypatch.setattr(bm, 'memory_guard', lambda: None)
+    monkeypatch.setenv('TEST_BATCH_MAX_WORKERS', '1')
+    monkeypatch.setenv('TEST_MIN_AVAILABLE_MEMORY_MB', '3072')
+    monkeypatch.setenv('TEST_BATCH_MIN_AVAILABLE_MEMORY_MB', '1536')
+    root = tmp_path / 'root'
+    python = root / '.venv/bin/python'
+    python.parent.mkdir(parents=True)
+    python.write_text(f'#!/bin/sh\nexec {shlex.quote(sys.executable)} "$@"\n')
+    python.chmod(0o700)
+    candidate = tmp_path / 'candidate'
+    tests = candidate / 'tests'
+    tests.mkdir(parents=True)
+    for i in range(2):
+        (tests / f'test_{i}.py').write_text('def test_ok(): assert True\n')
+    temporary = tmp_path / 'temporary'
+    temporary.mkdir()
+    dips = []
+    stopped = []
+    original_stop = bm.stop_worker
+    original_sleep = bm.time.sleep
+    def stop(process):
+        original_stop(process)
+        stopped.append(process.pid)
+    def memory():
+        if len(stopped) == 1 and not dips:
+            dips.append(True)
+            return {'MemAvailable': 2800}
+        return {'MemAvailable': 4096}
+    monkeypatch.setattr(bm, 'stop_worker', stop)
+    monkeypatch.setattr(bm, 'test_memory', memory)
+    monkeypatch.setattr(bm.time, 'sleep', lambda seconds: original_sleep(seconds) if seconds != 2 else None)
+    bm.test_candidate(root, candidate, temporary)
+    report = json.loads((root / 'BM_snapshots/pytest-batches-last-success.json').read_text())
+    assert len(report['results']) == 2 and all(r['status'] == 'OK' for r in report['results'])
+    assert 'RAM recuperata' in capsys.readouterr().out
+    assert len(stopped) == 2

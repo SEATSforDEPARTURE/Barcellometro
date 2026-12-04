@@ -61,3 +61,17 @@ ZIP sostitutivo completo della BM-0025 rifiutata, da applicare direttamente a BM
 ## BM-0026 — percorso amministrativo canonico
 
 La pagina di login e il pannello sono serviti su `/admin`, asset su `/admin/static/` e API su `/admin/api/`. `/` e `/admin/` reindirizzano a `/admin`; le vecchie API non sono esposte. `BM_DASHBOARD_ORIGIN` rimane l'origine esatta, senza `/admin` (esempio `https://barcellometro.gabbiettadorata.it`). Il reverse proxy inoltra il percorso senza riscriverlo: `reverse_proxy 127.0.0.1:8765`. Il cookie ha un nuovo nome e Path `/admin`; il login cancella il vecchio cookie e occorre autenticarsi di nuovo. Il servizio resta loopback-only. Dopo il deploy riavviare manualmente la dashboard. Nessuna modifica al bot, allo schema, al deploy o alle credenziali.
+
+## BM-0027 — integrazione deploy
+
+Supera l'indicazione di riavvio manuale dopo ogni patch. Il servizio dashboard,
+se già attivo, è gestito dal supervisore insieme ai bot, con healthcheck HTTP
+locale senza login. Il primo deploy richiede bootstrap e permessi sudoers
+mirati: seguire `docs/deploy_barcellometro.md`. Il FULL include unità e drop-in
+HTTPS; il file password resta esterno e non viene esportato. Non cambia la
+configurazione di Caddy, l'origine HTTPS, il percorso `/admin`, i temi o le API.
+La dashboard continua a essere un servizio indipendente.
+
+BM-0027a: sostituisce integralmente BM-0027 non pubblicata. Il controllo RAM prima della suite attende al massimo 30 secondi e riporta i MiB disponibili/richiesti; soglie e guardie in esecuzione invariate. Il bootstrap copia anche i moduli maintenance invariati, evitando self-reexec dovuti a file assenti nel bootstrap. Il limite di emergenza BM_MIN_RAM_MB resta immediato.
+
+BM-0027b: sostituisce integralmente BM-0027/BM-0027a non pubblicate. I test in-process e CLI usano unità/drop-in systemd sintetici in directory temporanee; il FULL fittizio contiene gli stessi file. Le copie del supervisore usate nei test CLI non possono invocare i binari PostgreSQL reali. Nessuna modifica alle verifiche di produzione, alle soglie RAM o al gate PostgreSQL nativo.

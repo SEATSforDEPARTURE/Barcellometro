@@ -16,7 +16,7 @@ Le ZIP patch hanno i file relativi alla root del repository, senza cartella wrap
 
 ## Worker e log (come Overlay Manager)
 
-- `TEST_BATCH_MAX_WORKERS=4 ./deploy.sh` — default 4, limite massimo 4. Impostare 1 o 2 per diagnosi.
+- `TEST_BATCH_MAX_WORKERS=2 ./deploy.sh` — default 2, limite massimo 4. Impostare 1 su VPS sotto carico; aumentare esplicitamente solo se la RAM lo consente.
 - `TEST_MIN_AVAILABLE_MEMORY_MB=3072` — RAM minima prima dell'avvio dei test; `TEST_BATCH_MIN_AVAILABLE_MEMORY_MB=1536` — soglia di arresto.
 - `TEST_BATCH_PARALLEL_RESERVE_MB=1000` — margine di ammissione per ogni worker concorrente già attivo.
 - `TEST_BATCH_MAX_RSS_MB=4096` — limite RSS del gruppo di ciascun worker; `TEST_BATCH_MAX_SWAP_PERCENT=90` — limite di uso swap.
@@ -36,7 +36,7 @@ Le ZIP patch hanno i file relativi alla root del repository, senza cartella wrap
 
 Dopo i controlli preliminari di Git locale e disco, il deploy arresta le sole istanze Barcellometro attive e verifica che tutte le unità siano ferme **prima** di fetch, applicazione patch e pytest. Le verifiche RAM avvengono a servizi spenti. Non vengono sospesi servizi Overlay Manager o TikTok Recorder. Il candidato viene creato in una worktree temporanea, poi testato in copie separate senza file locali, token o DB di produzione, con HOME e DB_PATH temporanei e rete Python bloccata via audit hook. È un isolamento applicativo, non una sandbox OS: eseguire solo patch fidate.
 
-Il supervisore esegue fino a quattro worker simultanei con batch di più file realmente eseguiti da un singolo pytest, ma solo per i file compatibili e verificati elencati con SHA256 in `tools/maintenance/bm_batch_safe.json`. I test nuovi, modificati o non ancora verificati restano isolati per file; una modifica al conftest disattiva il raggruppamento fino a nuova verifica. Il batch infrastrutturale `test_bm_deploy.py` resta esclusivo. Ogni batch ha una copia di lavoro, HOME, TMPDIR e DB propri. Il supervisore riduce il parallelismo se manca RAM e controlla RSS dei gruppi di processi, RAM globale e swap. Le durate storiche bilanciano i batch e ne determinano la priorità. Il report `BM_snapshots/pytest-batches-last-success.json` è aggiornato soltanto a suite riuscita; include tempi misurati delle fasi pytest per file, tempo totale attribuito (inclusa una quota dell'overhead del batch) e RSS di picco del batch, non una misurazione RSS separata per ogni file. La verifica della copertura richiede almeno un test raccolto e completamento dei test raccolti per ogni file richiesto; non altera la normale semantica pytest di skip/xfail dei singoli test. Un batch fallito non certifica nessuno dei suoi file; il dettaglio pytest resta nel log. Non viene importato direttamente il runner OM: gli stub globali di BM richiedono isolamento mirato, e la pianificazione avanzata delle onde RAM OM non è ancora portata. Le guardie di sicurezza interrompono subito la procedura. Le dipendenze del venv esistente non vengono aggiornate automaticamente.
+Il supervisore esegue fino a due worker simultanei per impostazione predefinita (massimo configurabile quattro) con batch di più file realmente eseguiti da un singolo pytest, ma solo per i file compatibili e verificati elencati con SHA256 in `tools/maintenance/bm_batch_safe.json`. I test nuovi, modificati o non ancora verificati restano isolati per file; una modifica al conftest disattiva il raggruppamento fino a nuova verifica. Il batch infrastrutturale `test_bm_deploy.py` resta esclusivo. Ogni batch ha una copia di lavoro, HOME, TMPDIR e DB propri. Il supervisore riduce il parallelismo se manca RAM e controlla RSS dei gruppi di processi, RAM globale e swap. Le durate storiche bilanciano i batch e ne determinano la priorità. Il report `BM_snapshots/pytest-batches-last-success.json` è aggiornato soltanto a suite riuscita; include tempi misurati delle fasi pytest per file, tempo totale attribuito (inclusa una quota dell'overhead del batch) e RSS di picco del batch, non una misurazione RSS separata per ogni file. La verifica della copertura richiede almeno un test raccolto e completamento dei test raccolti per ogni file richiesto; non altera la normale semantica pytest di skip/xfail dei singoli test. Un batch fallito non certifica nessuno dei suoi file; il dettaglio pytest resta nel log. Non viene importato direttamente il runner OM: gli stub globali di BM richiedono isolamento mirato, e la pianificazione avanzata delle onde RAM OM non è ancora portata. Le guardie di sicurezza interrompono subito la procedura. Se non ci sono worker attivi e la memoria è sopra la soglia di arresto ma sotto quella di ammissione, il supervisore attende al massimo 30 secondi e riprende senza perdere i batch già completati; RAM e swap sono ricontrollati ogni 2 secondi. Le dipendenze del venv esistente non vengono aggiornate automaticamente.
 
 Dopo il gate, snapshot preventivi, fast-forward locale, CODE e push. In caso di errore prima della pubblicazione (anche durante fetch, applicazione patch o test), viene tentato il ripristino locale e delle sole istanze precedentemente attive, anche se era stato richiesto `--start`. Se il ripristino del repository non è verificato, le istanze non vengono avviate automaticamente. SIGINT, SIGTERM e SIGHUP seguono i percorsi di recupero quando intercettabili; arresti forzati o perdita di alimentazione non possono garantire il ripristino. In caso di errore di rete durante un push controllare HEAD remoto: il server potrebbe aver accettato il commit prima della perdita di connessione. Dopo la pubblicazione, nessun rollback automatico del database o del codice: un eventuale avvio può avere eseguito migrazioni. Controllare i log e scegliere un recupero esplicito.
 
@@ -99,3 +99,68 @@ BM-0024 riqualifica i raggruppamenti tramite hash dei test/helper correnti e i
 conteggi del deploy BM-0023. Le famiglie proposte sono soggette al gate reale del
 VPS: nessun test fallito o mancante viene ignorato. I 116 test nativi nei 22 moduli
 restano separati nel cluster isolato. Nessun cambio a limiti RAM, rollback o log.
+
+## Dashboard nel deploy (BM-0027)
+
+Il supervisore conserva lo stato delle tre istanze bot e di
+`barcellometro-dashboard.service`. Se attiva, la dashboard viene fermata prima
+dei test e riavviata al termine; viene ripristinata anche in caso di rollback
+prima della pubblicazione. Se assente o inattiva non viene installata, abilitata
+o avviata automaticamente; `--start` conserva la semantica originaria per i
+bot, mantenendo anche la dashboard se era già attiva. Non si interviene su
+Caddy, PostgreSQL, Overlay Manager o altre unità.
+
+Il deploy richiede due autorizzazioni sudoers aggiuntive, esatte, oltre a
+quelle già presenti per i bot. Da `sudo visudo -f /etc/sudoers.d/barcellometro-dashboard-deploy`:
+
+```
+criccy ALL=(root) NOPASSWD: /usr/bin/systemctl stop barcellometro-dashboard.service, /usr/bin/systemctl start barcellometro-dashboard.service
+```
+
+Non sostituire le regole già presenti. Il deploy invoca la dashboard separatamente
+per non alterare le autorizzazioni esistenti dei tre bot. Il follow automatico
+rimane sui bot; il journal dashboard è consultabile separatamente da un utente
+abilitato. Non vengono concessi sudo al processo web (NoNewPrivileges resta
+attivo), né endpoint di riavvio pubblico.
+
+**Solo prima installazione BM-0027:** usare il nuovo supervisore tramite bootstrap
+perché quello BM-0026 non conosce il quarto servizio. Mettere lo ZIP in `BM_patches`,
+quindi eseguire dalla root (come criccy, senza sudo):
+
+```bash
+cd ~/Barcellometro2
+(
+  set -euo pipefail
+  tmp=$(mktemp -d)
+  trap 'rm -rf -- "$tmp"' EXIT
+  mkdir -p "$tmp/tools"
+  cp -a tools/maintenance "$tmp/tools/maintenance"
+  cp deploy.sh "$tmp/deploy.sh"
+  unzip -p BM_patches/BM-0027b-dashboard-deploy-isolation.zip tools/maintenance/bm_deploy.py > "$tmp/tools/maintenance/bm_deploy.py"
+  BM_PROJECT_DIR="$PWD" bash "$tmp/deploy.sh" --patch BM-0027b-dashboard-deploy-isolation.zip
+)
+```
+
+Il normale deploy successivo usa `./deploy.sh` come prima. Il gate PostgreSQL,
+la suite isolata, i checkpoint, il rollback e la cattura CODE/TXT non cambiano.
+Il controllo HTTP locale a fine deploy verifica `/admin` (200, pagina login)
+e `/admin/api/status` (401 senza cookie) con Host ricavato da
+`BM_DASHBOARD_ORIGIN` nell'override systemd (default loopback). Non apre il
+firewall, non prova credenziali, non controlla il certificato pubblico né
+certifica Discord o il funzionamento applicativo. Presuppone l'unità standard
+con porta 8765 e origine HTTPS nel drop-in come documentato. Un errore dopo
+pubblicazione non scatena rollback DB automatico.
+
+Il FULL include l'unità dashboard installata in `/etc/systemd/system` e i
+relativi `*.conf` (compreso l'override HTTPS); se mancanti o differenti nel FULL
+recente, genera un nuovo FULL, altrimenti resta il limite di 24 ore. Non copia
+la configurazione Caddy condivisa né `~/.config/barcellometro-dashboard/auth.json`:
+per ripristinare il login rigenerare la password e reinstallare unità/drop-in
+manualmente. Il CODE non contiene questi dati privati. Il deploy non copia
+né modifica automaticamente unità, drop-in o sudoers.
+
+BM-0027a: sostituisce integralmente BM-0027 non pubblicata. Il controllo RAM prima della suite attende al massimo 30 secondi e riporta i MiB disponibili/richiesti; soglie e guardie in esecuzione invariate. Il bootstrap copia anche i moduli maintenance invariati, evitando self-reexec dovuti a file assenti nel bootstrap. Il limite di emergenza BM_MIN_RAM_MB resta immediato.
+
+BM-0027b: sostituisce integralmente BM-0027/BM-0027a non pubblicate. I test in-process e CLI usano unità/drop-in systemd sintetici in directory temporanee; il FULL fittizio contiene gli stessi file. Le copie del supervisore usate nei test CLI non possono invocare i binari PostgreSQL reali. Nessuna modifica alle verifiche di produzione, alle soglie RAM o al gate PostgreSQL nativo.
+
+BM-0027c: sostituisce integralmente BM-0027/BM-0027a/BM-0027b non pubblicate. Mantiene i fix di isolamento e tutte le soglie RAM/RSS/swap. Attende fino a 30 secondi tra batch quando nessun worker è attivo e la RAM è insufficiente per l’ammissione ma sopra la soglia di emergenza; riprende i batch pendenti solo dopo il recupero. Default due worker, massimo configurabile quattro. Guardia RAM/swap immediata anche durante l’attesa; diagnostica con MiB. Per la prima installazione sono consigliati TEST_BATCH_MAX_WORKERS=1 e TEST_BATCH_MAX_FILES=10 per contenere anche la dimensione dei batch, senza cambiare le soglie.
