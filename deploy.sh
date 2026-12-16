@@ -60,12 +60,21 @@ if [[ "$_vps_deploy_resume" != 1 ]]; then
       for pass in application trigger; do
         while IFS= read -r unit; do
           [[ -n "$unit" ]] || continue
+          # TAM is hosted on Railway. Ignore only its obsolete local restore record.
+          if [[ "$unit" == telegram-activity-manager.service ]]; then continue; fi
           if ! _vps_unit_allowed "$unit"; then failed=1; continue; fi
           if _vps_trigger "$unit"; then [[ "$pass" == trigger ]] || continue; else [[ "$pass" == application ]] || continue; fi
           state="$(systemctl show -p ActiveState --value "$unit")" || { failed=1; continue; }
           if [[ "$state" != active ]]; then
             printf 'START %s\n' "$unit"
-            sudo -n -- /usr/bin/systemctl start "$unit" || { failed=1; continue; }
+            if [[ "$(systemctl show -p Result --value "$unit")" == start-limit-hit ]]; then
+              sudo -n -- /usr/bin/systemctl reset-failed "$unit" || { failed=1; continue; }
+            fi
+            if ! sudo -n -- /usr/bin/systemctl start "$unit"; then
+              if [[ "$(systemctl show -p Result --value "$unit")" == start-limit-hit ]]; then
+                sudo -n -- /usr/bin/systemctl reset-failed "$unit" && sudo -n -- /usr/bin/systemctl start "$unit" || { failed=1; continue; }
+              else failed=1; continue; fi
+            fi
           fi
           state="$(systemctl show -p ActiveState --value "$unit")" || { failed=1; continue; }
           if [[ "$state" != active ]]; then printf '❌ Ripristino incompleto: %s (%s)\n' "$unit" "$state" >&2; failed=1; fi
